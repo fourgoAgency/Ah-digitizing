@@ -163,7 +163,7 @@ export default function Pricing({ slug, plans, portfolioItems, loading }: Pricin
             >
               <div
                 key={plan.id}
-                className={`relative flex w-84 2xl:w-96 h-103 flex-col rounded-4xl bg-white px-4 pb-10 pt-12 text-center shadow-xl transition-opacity duration-300
+                className={`relative flex w-84 2xl:w-96 min-h-103 flex-col rounded-4xl bg-white px-4 pb-10 pt-12 text-center shadow-xl transition-opacity duration-300
                   ${open && !isActive ? "opacity-0" : "opacity-100"}
                 `}
                 style={
@@ -209,9 +209,13 @@ export default function Pricing({ slug, plans, portfolioItems, loading }: Pricin
                 </p>
 
                 <ul className="my-7 space-y-3 text-sm text-slate-500">
-                  {plan.features.map((f, i) => (
-                    <li key={i}>✓ {f}</li>
-                  ))}
+                  {plan.features.map((f, i) =>
+                    f.startsWith("✕") ? (
+                      <li key={i} className="text-slate-400">{f}</li>
+                    ) : (
+                      <li key={i}>✓ {f}</li>
+                    )
+                  )}
                 </ul>
 
                 <button

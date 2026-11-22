@@ -2,43 +2,42 @@
   "embroidery": [
     {
       "id": "basic",
-      "title": "Basic",
-      "description": "Perfect for simple designs with basic digitizing needs.",
+      "title": "Basic Left Chest/Cap",
+      "description": "Perfect for simple left chest logos, cap designs, and lettering",
       "price": 8,
       "suffix": "only",
       "features": [
-        "1-2 day turnaround",
-        "DST/PES output",
-        "1 revision",
-        "Basic digitizing"
+        "Left Chest Logo",
+        "Cap / Hat",
+        "Free Minor Revisions",
+        "All Machine File Formats"
       ],
       "popular": false
     },
     {
       "id": "standard",
-      "title": "Standard",
-      "description": "Ideal for most designs with standard digitizing requirements.",
-      "price": 14,
+      "title": "Standard Left Chest/Cap & 3D Puff",
+      "description": "Ideal for left chest logos, cap designs, and multi-color 3D puff embroidery",
+      "price": 12,
       "suffix": "only",
       "features": [
-        "48h turnaround",
-        "Color optimization",
-        "2 revisions",
-        "Standard digitizing"
+        "Left Chest Logo",
+        "Cap / 3D Puff",
+        "Free Minor Revisions",
+        "All Machine File Formats"
       ],
       "popular": true
     },
     {
       "id": "advanced",
-      "title": "Advanced",
-      "description": "Best for complex designs needing advanced digitizing techniques.",
-      "price": 20,
+      "title": "Jacket Back / Large",
+      "description": "Designed for large embroidery designs, including jacket backs",
+      "price": 25,
       "suffix": "only",
       "features": [
-        "24h priority",
-        "Complex fills & trims",
-        "Unlimited revisions",
-        "Advanced digitizing"
+        "Up to 12\" Jacket Back Designs (e.g., Varsity Jackets)",
+        "Free Minor Revisions",
+        "All Machine File Formats"
       ],
       "popular": false
     }
@@ -46,43 +45,38 @@
   "vector": [
     {
       "id": "start",
-      "title": "Start",
-      "description": "Perfect for converting simple PNG images to SVG format.",
-      "price": 6,
+      "title": "Basic",
+      "description": "Perfect for simple, clean vector designs with single-color artwork",
+      "price": 10,
       "suffix": "only",
       "features": [
-        "PNG → SVG",
-        "Simple cleanup",
-        "1 revision",
-        "Starter vector conversion"
+        "1 Color",
+        "✕ Color Separation — not included in this tier"
       ],
       "popular": false
     },
     {
       "id": "simple",
-      "title": "Simple",
-      "description": "Great for basic vector conversions with enhanced features.",
-      "price": 8,
+      "title": "Average",
+      "description": "Ideal for moderately detailed designs with multiple colors and simple artwork",
+      "price": 18,
       "suffix": "only",
       "features": [
-        "Color separations",
-        "EPS/AI output",
-        "2 revisions",
-        "Simple vector conversion"
+        "Multi but Limited Colors",
+        "Rather Simple Designs"
       ],
       "popular": true
     },
     {
       "id": "standard-v",
-      "title": "Standard",
-      "description": "Ideal for most vector conversion needs with quality enhancements.",
-      "price": 15,
-      "suffix": "",
+      "title": "Intermediate",
+      "description": "Designed for detailed, multi-color vector artwork with minimal shading and fine details",
+      "price": 28,
+      "suffix": "only",
       "features": [
-        "Priority turnaround",
-        "Advanced cleanup",
-        "Multiple formats (AI, EPS, SVG)",
-        "Standard vector conversion"
+        "Multicolor",
+        "Detail-Oriented Designs",
+        "Minimal Shading"
       ],
       "popular": false
     }

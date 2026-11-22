@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import Hero from "@/components/pricing/Hero";
 import Pricing from "@/components/pricing/Pricing";
 import FAQs from "@/components/pricing/FAQs";
+import CustomComplexDesigns from "@/components/pricing/CustomComplexDesigns";
 import { getDocuments, getDocument } from "@/lib/firebase";
 
 type Plan = {
@@ -91,6 +92,7 @@ export default function PricingPage() {
         portfolioItems={data?.portfolioItems ?? []}
         loading={loading}
       />
+      <CustomComplexDesigns key={category} category={category} />
       <FAQs />
       <section className="py-20 px-6">
         <div className="w-full mx-auto">
