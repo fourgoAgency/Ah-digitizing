@@ -82,12 +82,12 @@ const ALL_ITEMS = [
 ];
 
 export default function BeforeAfterGrid() {
-  const [isMobile, setIsMobile] = useState(() =>
-    typeof window === "undefined" ? false : window.matchMedia("(max-width: 639px)").matches
-  );
+  // Start with the server value (false) so hydration matches; correct it after mount.
+  const [isMobile, setIsMobile] = useState(false);
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 639px)"); // matches Tailwind's `sm` breakpoint
+    setIsMobile(mq.matches);
     const handler = (e: MediaQueryListEvent) => setIsMobile(e.matches);
     mq.addEventListener("change", handler);
     return () => mq.removeEventListener("change", handler);

@@ -127,7 +127,7 @@ function PriceCard({
           <h3 className="text-4xl font-semibold text-slate-800">
             ${plan.price.toFixed(2)}
             <span className="ml-1 text-xs text-slate-500">
-              {plan.suffix ? plan.suffix : "per plan"}
+              {plan.suffix ? `/${plan.suffix}` : "per plan"}
             </span>
           </h3>
         </div>
@@ -179,13 +179,9 @@ export default function Pricing() {
   } | null>(null);
   const [pricingLoading, setPricingLoading] = useState(true);
 
-  const [maxPreviewItems, setMaxPreviewItems] = useState(() =>
-    typeof window !== "undefined" && window.innerWidth < 1024 ? 4 : 8
-  );
-
-  const [visibleCount, setVisibleCount] = useState(() =>
-    typeof window !== "undefined" && window.innerWidth < 640 ? 1 : 2
-  );
+  // Start with the server values so hydration matches; the effects below adjust them after mount.
+  const [maxPreviewItems, setMaxPreviewItems] = useState(8);
+  const [visibleCount, setVisibleCount] = useState(2);
 
   const viewportOpts = { once: true, amount: 0.2 };
 

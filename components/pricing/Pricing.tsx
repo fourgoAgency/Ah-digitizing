@@ -81,10 +81,9 @@ export default function Pricing({ slug, plans, portfolioItems, loading }: Pricin
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(false);
   const [activePlanId, setActivePlanId] = useState<string | null>(null);
-  const [maxPreviewItems, setMaxPreviewItems] = useState(() => {
-    if (typeof window === "undefined") return 10;
-    return window.innerWidth < 1024 ? 4 : 10;
-  });
+  const [maxPreviewItems, setMaxPreviewItems] = useState(10);
+  // Desktop (lg+) slides the chosen card to the side of the popup; smaller screens just show the popup.
+  const isDesktop = maxPreviewItems === 10;
 
   const previewItems = portfolioItems.slice(0, maxPreviewItems);
 
@@ -143,13 +142,13 @@ export default function Pricing({ slug, plans, portfolioItems, loading }: Pricin
 }, [slug]);
 
   return (
-    <section className="relative flex justify-center py-24 bg-slate-100 overflow-hidden">
+    <section className="relative flex justify-center px-4 py-16 sm:py-24 bg-slate-100 overflow-hidden">
       <motion.div
         key={category}
         initial="hidden"
         animate="visible"
         variants={cardsContainerVariants}
-        className="grid sm:grid-cols-1 md:grid-cols-3 gap-20 2xl:gap-50"
+        className="grid grid-cols-1 justify-items-center gap-10 md:grid-cols-2 md:gap-12 xl:grid-cols-3 xl:gap-20 2xl:gap-50 md:[&>*:last-child:nth-child(odd)]:col-span-2 xl:[&>*:last-child:nth-child(odd)]:col-span-1"
       >
         {plans.map((plan, index) => {
           const accent = accents[index % accents.length];
@@ -163,11 +162,11 @@ export default function Pricing({ slug, plans, portfolioItems, loading }: Pricin
             >
               <div
                 key={plan.id}
-                className={`relative flex w-84 2xl:w-96 min-h-103 flex-col rounded-4xl bg-white px-4 pb-10 pt-12 text-center shadow-xl transition-opacity duration-300
-                  ${open && !isActive ? "opacity-0" : "opacity-100"}
+                className={`relative flex h-full w-[min(21rem,calc(100vw-2.5rem))] 2xl:w-96 min-h-103 flex-col rounded-4xl bg-white px-4 pb-10 pt-12 text-center shadow-xl transition-opacity duration-300
+                  ${open && !isActive && isDesktop ? "opacity-0" : "opacity-100"}
                 `}
                 style={
-                  isActive && open
+                  isActive && open && isDesktop
                     ? {
                       position: "fixed",
                       right: "0",
@@ -186,7 +185,7 @@ export default function Pricing({ slug, plans, portfolioItems, loading }: Pricin
                 <button
                   type="button"
                   onClick={() => openPopup(plan.id)}
-                  className={`absolute lg:left-0 cursor-pointer hidden -translate-x-3/5 -rotate-90 px-5 py-2 text-[10px] tracking-[0.35em] text-white rounded-t-md w-36 text-center sm:inline-flex ${category === "vector" ? "bottom-20" : "top-20"} ${accent.chip}`}
+                  className={`absolute left-0 cursor-pointer hidden -translate-x-3/5 -rotate-90 px-5 py-2 text-[10px] tracking-[0.35em] text-white rounded-t-md w-36 text-center sm:inline-flex ${category === "vector" ? "bottom-20" : "top-20"} ${accent.chip}`}
                 >
                   VIEW SAMPLE
                 </button>
@@ -224,6 +223,15 @@ export default function Pricing({ slug, plans, portfolioItems, loading }: Pricin
                 >
                   Buy Now
                 </button>
+
+                {/* Side label is hidden on phones, so offer samples here instead */}
+                <button
+                  type="button"
+                  onClick={() => openPopup(plan.id)}
+                  className="mx-auto mt-3 cursor-pointer text-[11px] font-semibold uppercase tracking-[0.25em] text-primary sm:hidden"
+                >
+                  View Sample
+                </button>
               </div>
 
             </motion.div>
@@ -241,8 +249,9 @@ export default function Pricing({ slug, plans, portfolioItems, loading }: Pricin
           />
 
           <div
-            className={`fixed left-10 top-1/2 max-h-screen w-[70%] -translate-x-1/2 -translate-y-1/2 bg-white p-6 shadow-2xl rounded-xl transition-transform duration-300
-              ${active ? "translate-x-0" : "-translate-x-6"}
+            className={`fixed left-1/2 top-1/2 max-h-[85vh] w-[92%] -translate-x-1/2 -translate-y-1/2 overflow-auto bg-white p-5 shadow-2xl rounded-xl transition-opacity duration-300 sm:p-6
+              lg:left-10 lg:w-[70%] lg:translate-x-0 lg:max-h-screen
+              ${active ? "opacity-100" : "opacity-0"}
             `}
           >
             <button
@@ -256,7 +265,7 @@ export default function Pricing({ slug, plans, portfolioItems, loading }: Pricin
               {category} portfolio
             </div>
 
-            <div className="hidden grid-rows-2 gap-4 sm:grid sm:grid-cols-2 lg:grid-cols-5 overflow-auto px-2">
+            <div className="grid grid-cols-2 gap-4 lg:grid-rows-2 lg:grid-cols-5 overflow-auto px-2">
               {previewItems.map((item, index) => (
                 <div
                   key={`${item.id}-${index}`}

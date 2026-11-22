@@ -130,7 +130,7 @@ function PriceCard({
           <h3 className="text-4xl font-semibold text-slate-800">
             ${plan.price.toFixed(2)}
             <span className="ml-1 text-xs text-slate-500">
-              {plan.suffix || "per plan"}
+              {plan.suffix ? `/${plan.suffix}` : "per plan"}
             </span>
           </h3>
         </div>
@@ -166,9 +166,7 @@ export default function Pricing({ serviceKey, serviceLabel }: PricingProps = {})
   const [portfolioCache, setPortfolioCache] = useState<PortfolioCache>({});
   const [previewLoading, setPreviewLoading] = useState(false);
 
-  const [maxPreviewItems, setMaxPreviewItems] = useState(() =>
-    typeof window !== "undefined" && window.innerWidth < 1024 ? 4 : 8
-  );
+  const [maxPreviewItems, setMaxPreviewItems] = useState(8);
 
   const viewportOpts = { once: true, amount: 0.2 };
 

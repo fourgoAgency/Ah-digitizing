@@ -36,7 +36,7 @@ export default function FAQs() {
             <motion.h2 variants={headingVariants}
                 initial="hidden"
                 whileInView="visible"
-                viewport={{ once: true, amount: 0.5 }} className="text-4xl font-bold mb-6">Frequently Asked Questions</motion.h2>
+                viewport={{ once: true, amount: 0.5 }} className="px-4 text-center text-3xl sm:text-4xl font-bold mb-6">Frequently Asked Questions</motion.h2>
 
             <motion.div
                 variants={containerVariants}
