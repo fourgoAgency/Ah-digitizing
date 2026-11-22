@@ -50,7 +50,7 @@ export default function CustomComplexDesigns({
         viewport={{ once: true, amount: 0.3 }}
         variants={containerVariants}
         whileHover={{ y: -4 }}
-        className="group relative mx-auto max-w-6xl overflow-hidden rounded-4xl bg-white py-5 shadow-xl shadow-slate-900/10 transition-shadow duration-300 hover:shadow-2xl sm:px-10 md:px-14"
+        className="group relative mx-auto max-w-6xl overflow-hidden rounded-4xl bg-white px-6 py-8 shadow-xl shadow-slate-900/10 transition-shadow duration-300 hover:shadow-2xl sm:px-10 md:px-14"
       >
         
 
