@@ -460,7 +460,7 @@ export default function WriteReviewPage() {
                 initial={{ scale: 0 }}
                 animate={{ scale: 1 }}
                 transition={{ delay: 1, duration: 0.5 }}
-                className="absolute -top-6 -right-6 w-24 h-24 bg-yellow-400 rounded-full opacity-20 blur-xl"
+                className="absolute -top-6 right-0 sm:-right-6 w-24 h-24 bg-yellow-400 rounded-full opacity-20 blur-xl"
               />
               <motion.div
                 initial={{ scale: 0 }}

@@ -247,7 +247,7 @@ export default function CheckoutPage() {
             </Link>
           </div>
 
-          <div className="mt-8 grid gap-10 lg:grid-cols-[1.4fr_1fr]">
+          <div className="mt-8 grid grid-cols-1 gap-10 lg:grid-cols-[1.4fr_1fr]">
             {loadingPrices ? (
               <div className="flex h-64 items-center justify-center sm:col-span-2">
                 <p className="text-sm text-gray-500 font-medium">Verifying dynamic server pricing schema...</p>

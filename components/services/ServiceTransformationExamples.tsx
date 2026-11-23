@@ -63,7 +63,7 @@ export default function ServiceTransformationExamples({
   }, [activeImage]);
 
   return (
-    <section className="bg-gray-200 px-4 py-12 flex justify-between items-center">
+    <section className="bg-gray-200 px-4 py-12 flex justify-between items-center overflow-hidden">
       <div className="max-w-full mx-auto">
         {/* Header */}
         <div className="text-center mb-12 md:mb-16">
@@ -79,7 +79,7 @@ export default function ServiceTransformationExamples({
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 md:gap-12">
           {examples.map((example) => (
             <div
-              className="bg-white pl-7 py-3 rounded-lg grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 items-center justify-center "
+              className="bg-white px-5 pb-6 pt-3 sm:pl-7 sm:pr-0 sm:py-3 rounded-lg grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 items-center justify-center "
               key={example.id}
             >
               {/* Left: Title and Description */}
@@ -123,7 +123,7 @@ export default function ServiceTransformationExamples({
               </div>
 
               {/* After */}
-              <div className="text-center mr-6">
+              <div className="text-center sm:mr-6">
                 <motion.div
                   variants={rightVariants}
                   initial="hidden"
