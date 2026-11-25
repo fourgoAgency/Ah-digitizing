@@ -16,7 +16,7 @@ export default function Banner() {
     const imageRef = useRef<HTMLDivElement>(null);
     const [currentTextIndex, setCurrentTextIndex] = useState(0);
     const h2Ref = useRef<HTMLHeadingElement>(null);
-    const [h2Text, setH2Text] = useState("Embroidery digitizing");
+    const [h2Text, setH2Text] = useState("Embroidery Digitizing");
     const [hoveredButton, setHoveredButton] = useState<'contact' | 'get-quote' | null>(null);
 
     useEffect(() => {
@@ -70,7 +70,7 @@ export default function Banner() {
             const tl = gsap.timeline();
             tl.to(h2Ref.current, { y: -30, opacity: 0, duration: 0.3, ease: "power2.out" })
               .call(() => {
-                  setH2Text(currentTextIndex === 0 ? "Embroidery digitizing" : "Raster to Vector");
+                  setH2Text(currentTextIndex === 0 ? "Embroidery Digitizing" : "Raster to Vector");
               })
               .set(h2Ref.current, { y: 30 })
               .to(h2Ref.current, { y: 0, opacity: 1, duration: 0.3, ease: "power2.out" });

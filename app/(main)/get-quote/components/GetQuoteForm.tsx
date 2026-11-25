@@ -111,42 +111,63 @@ const selectedOutputFormatLookup = useMemo(
   );
 
   const emitFieldChange = (name: string, value: string) => {
-  onFieldChangeAction({
-    target: { name, value, type: "text" },
-  } as ChangeEvent<HTMLInputElement>);
-};
+    onFieldChangeAction({
+      target: { name, value, type: "text" },
+    } as ChangeEvent<HTMLInputElement>);
+  };
+
+  // Keep the latest parent handlers in refs so the URL-prefill effect below
+  // doesn't re-run (and loop) when the parent re-renders with new function identities.
+  const onFieldChangeRef = useRef(onFieldChangeAction);
+  const onOutputFormatToggleRef = useRef(onOutputFormatToggleAction);
+  useEffect(() => {
+    onFieldChangeRef.current = onFieldChangeAction;
+    onOutputFormatToggleRef.current = onOutputFormatToggleAction;
+  });
+
+  // Apply URL query params once per distinct query string.
+  const appliedQueryRef = useRef<string | null>(null);
+  const queryString = searchParams.toString();
 
   useEffect(() => {
-    const orderType = searchParams.get("orderType");
-    const placementArea = searchParams.get("placementArea");
-    const outputFormat = searchParams.get("outputFormat");
+    if (appliedQueryRef.current === queryString) return;
+    appliedQueryRef.current = queryString;
+
+    const params = new URLSearchParams(queryString);
+    const orderType = params.get("orderType");
+    const placementArea = params.get("placementArea");
+    const outputFormat = params.get("outputFormat");
+
+    const emitFromQuery = (name: string, value: string, type = "text") => {
+      onFieldChangeRef.current({
+        target: { name, value, type },
+      } as ChangeEvent<HTMLInputElement>);
+    };
 
     if (orderType === "embroidery" || orderType === "vector") {
-      onFieldChangeAction({
-        target: { name: "orderType", value: orderType, type: "radio" },
-      } as ChangeEvent<HTMLInputElement>);
+      emitFromQuery("orderType", orderType, "radio");
     }
 
     if (placementArea) {
       const slug = placementArea.toLowerCase().replace(/\s+/g, "-");
       const matched = placementAreas.find((area) => area.toLowerCase().replace(/\s+/g, "-") === slug);
-      if (matched) emitFieldChange("placementArea", slug);
+      if (matched) emitFromQuery("placementArea", slug);
     }
 
     if (outputFormat) {
       const normalized = outputFormat.trim().toUpperCase();
-      const isPredefined = availableOutputFormats
-        .filter((f) => f !== "other")
-        .some((f) => f.toLowerCase() === normalized.toLowerCase());
+      // Use the format list for the order type from the URL, since state hasn't updated yet.
+      const formatsForType = orderType === "vector" ? vectorOutputFormats : outputFormats;
+      const isPredefined = formatsForType.some((f) => f.toLowerCase() === normalized.toLowerCase());
 
       if (isPredefined) {
-        onOutputFormatToggleAction(normalized);
+        onOutputFormatToggleRef.current(normalized);
       } else {
-        onOutputFormatToggleAction("other");
-        emitFieldChange("outputFormatOther", normalized);
+        onOutputFormatToggleRef.current("other");
+        emitFromQuery("outputFormatOther", normalized);
       }
     }
-  }, [availableOutputFormats, emitFieldChange, onFieldChangeAction, onOutputFormatToggleAction, searchParams]);
+  }, [queryString]);
  const updateCustomFormats = (nextCustomFormats: string[])  => {
     const unique = parseCustomFormats(nextCustomFormats.join(","));
     const hasOther = formData.outputFormats.includes("other");
@@ -236,37 +257,6 @@ const selectedOutputFormatLookup = useMemo(
   };
 
   const firstErrorMessage = Object.values(errors)[0];
-  useEffect(() => {
-    const orderType = searchParams.get("orderType");
-    const placementArea = searchParams.get("placementArea");
-    const outputFormat = searchParams.get("outputFormat");
-
-    if (orderType === "embroidery" || orderType === "vector") {
-      onFieldChangeAction({
-        target: { name: "orderType", value: orderType, type: "radio" },
-      } as ChangeEvent<HTMLInputElement>);
-    }
-
-    if (placementArea) {
-      const slug = placementArea.toLowerCase().replace(/\s+/g, "-");
-      const matched = placementAreas.find((area) => area.toLowerCase().replace(/\s+/g, "-") === slug);
-      if (matched) emitFieldChange("placementArea", slug);
-    }
-
-    if (outputFormat) {
-      const normalized = outputFormat.trim().toUpperCase();
-      const isPredefined = availableOutputFormats
-        .filter((f) => f !== "other")
-        .some((f) => f.toLowerCase() === normalized.toLowerCase());
-
-      if (isPredefined) {
-        onOutputFormatToggleAction(normalized);
-      } else {
-        onOutputFormatToggleAction("other");
-        emitFieldChange("outputFormatOther", normalized);
-      }
-    }
-  }, [availableOutputFormats, emitFieldChange, onFieldChangeAction, onOutputFormatToggleAction, searchParams]);
 
   useEffect(() => {
     if (!firstErrorMessage || !errorToastRef.current) return;

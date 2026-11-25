@@ -191,7 +191,7 @@ export default function Pricing({ slug, plans, portfolioItems, loading }: Pricin
                 </button>
 
                 {/* Price */}
-                <div className="mb-4 text-[10px] uppercase tracking-[0.45em] text-slate-400">
+                <div className="mb-4 text-[14px] uppercase font-semibold tracking-[0.45em] text-slate-400">
                   {plan.title.toUpperCase()}<br />
                   {category}
                 </div>
@@ -218,7 +218,7 @@ export default function Pricing({ slug, plans, portfolioItems, loading }: Pricin
                 </ul>
 
                 <button
-                  onClick={() => router.push(`/get-free-quote?orderType=${slug}`)}
+                  onClick={() => router.push(`/get-quote?orderType=${slug}`)}
                   className={`mx-auto w-40 rounded-full py-2.5 text-xs font-semibold uppercase cursor-pointer text-white ${accent.button}`}
                 >
                   Buy Now

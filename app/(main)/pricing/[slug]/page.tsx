@@ -93,7 +93,6 @@ export default function PricingPage() {
         loading={loading}
       />
       <CustomComplexDesigns key={category} category={category} />
-      <FAQs />
       <section className="py-20 px-6">
         <div className="w-full mx-auto">
           <div className="text-left">
@@ -105,6 +104,7 @@ export default function PricingPage() {
           </div>
         </div>
       </section>
+      <FAQs />
     </div>
   );
 }
