@@ -60,7 +60,7 @@ const cardVariants = {
 // ─── Firebase fetchers ──────────────────────────────────────────────────────────
 
 async function fetchPricing() {
-  const all = await getDocuments<Plan>("pricing");
+  const all = (await getDocuments<Plan>("pricing")).sort((a, b) => a.price - b.price);
   return {
     embroidery: all.filter((p) => p.category === "embroidery"),
     vector:     all.filter((p) => p.category === "vector"),

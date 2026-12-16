@@ -42,7 +42,7 @@ export function GetQuoteLivePreview({ formData, previewFileUrl }: GetQuoteLivePr
                 <img
                   src={
                     formData.orderType === "embroidery"
-                      ? "/home-page/embroidery.png"
+                      ? "/home-page/Embroidery.png"
                       : "/home-page/vector.png"
                   }
                   alt={formData.orderType === "embroidery" ? "Embroidery preview" : "Vector preview"}

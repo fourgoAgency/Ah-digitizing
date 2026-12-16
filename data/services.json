@@ -47,7 +47,7 @@
           "title": "3D Puff Embroidery Digitizing",
           "description": "Give your designs a raised, dimensional look with 3D puff digitizing. Carefully planned stitches help secure embroidery foam and create bold lettering for caps and other suitable items.",
           "beforeImage": "/services/3D PUFF Before.png",
-          "afterImage": "/services/3D puff.png",
+          "afterImage": "/services/3d-puff-after.png",
           "placementArea": "3D Puff"
         },
         {
@@ -118,14 +118,14 @@
           "name": "Anna Fernandez",
           "country": "USA",
           "text": "The ring itself is stunning, with a beautiful design that catches the light and sparkles from every angle. The quality of the materials used is evident, as the ring feels substantial and durable. The gemstone is exquisite, with a vibrant color and exceptional clarity.",
-          "image": "/home-page/embroidery.png"
+          "image": "/home-page/Embroidery.png"
         },
         {
           "id": 2,
           "name": "Mark Johnson",
           "country": "UK",
           "text": "Outstanding service -- fast turnaround and precise digitizing. Our embroidered logos look crisp across every garment.",
-          "image": "/home-page/embroidery.png"
+          "image": "/home-page/Embroidery.png"
         }
       ]
     },

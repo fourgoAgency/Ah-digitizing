@@ -83,10 +83,12 @@ export default function ServiceTestimonials({ service }: ServiceTestimonialsProp
 
     getDocuments<Testimonial>("testimonials")
       .then((docs) => {
-        const filtered = docs
-          .filter((t) => t.service === service || t.service === "both")
-          .sort((a, b) => a.id - b.id);
-        setTestimonials(filtered);
+        const sorted = [...docs].sort((a, b) => a.id - b.id);
+        const filtered = sorted.filter((t) => t.service === service || t.service === "both");
+        // No reviews for this service yet (e.g. vector): show the embroidery ones instead
+        setTestimonials(
+          filtered.length > 0 ? filtered : sorted.filter((t) => t.service === "embroidery")
+        );
       })
       .catch((err) => console.error("Testimonials fetch failed:", err))
       .finally(() => setLoading(false));
