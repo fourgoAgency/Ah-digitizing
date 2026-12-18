@@ -56,11 +56,28 @@ export async function POST(req: Request) {
           const product = item.product && typeof item.product === 'object' ? item.product as Record<string, unknown> : {};
           return `${item.title || item.name || product.title || product.name || 'Product'} x ${item.quantity || item.qty || 1}`;
         });
-        const attachments = items.flatMap((item: Record<string, unknown>) => {
+        // Output files live on the product document; shop order items only store productId,
+        // so fall back to looking the product up when the item has no files of its own.
+        const db = adminFirestore;
+        const fileLists = await Promise.all(items.map(async (item: Record<string, unknown>) => {
           const product = item.product && typeof item.product === 'object' ? item.product as Record<string, unknown> : {};
-          const files = Array.isArray(item.outputFiles) ? item.outputFiles : Array.isArray(product.outputFiles) ? product.outputFiles : [];
-          return files.filter((file): file is string => typeof file === 'string' && file.startsWith('http')).map((path) => ({ path, filename: path.split('/').pop()?.split('?')[0] || 'output-file' }));
-        });
+          if (Array.isArray(item.outputFiles) && item.outputFiles.length > 0) return item.outputFiles as unknown[];
+          if (Array.isArray(product.outputFiles) && product.outputFiles.length > 0) return product.outputFiles as unknown[];
+          const productId = String(item.productId || product.id || '').trim();
+          if (!productId) return [];
+          try {
+            const productSnapshot = await db.collection('products').doc(productId).get();
+            const productFiles = productSnapshot.exists ? productSnapshot.data()?.outputFiles : null;
+            return Array.isArray(productFiles) ? productFiles as unknown[] : [];
+          } catch {
+            return [];
+          }
+        }));
+        const seenFiles = new Set<string>();
+        const attachments = fileLists.flat()
+          .filter((file): file is string => typeof file === 'string' && file.startsWith('http'))
+          .filter((path) => (seenFiles.has(path) ? false : (seenFiles.add(path), true)))
+          .map((path) => ({ path, filename: decodeURIComponent(path.split('/').pop()?.split('?')[0] || 'output-file').split('/').pop() || 'output-file' }));
         const sendDeliveryEmail = async (allowSelfSigned: boolean, port: number, secure: boolean) => {
           const transportOptions = {
             host: smtpHost,

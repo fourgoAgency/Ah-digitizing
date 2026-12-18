@@ -26,7 +26,6 @@ import {
   setDoc,
   addDoc,
   updateDoc,
-  runTransaction,
 } from 'firebase/firestore';
 import { serverTimestamp } from 'firebase/firestore';
 import {
@@ -151,21 +150,13 @@ async function createDocument<T = DocumentData>(collectionName: string, data: T)
 }
 
 async function createNextOrderNumber(): Promise<string> {
-  const sequenceRef = doc(firestore, 'metadata', 'orderSequence');
-  const existingOrders = await getDocs(collection(firestore, 'orders'));
-  const existingOrderNumbers = existingOrders.docs
-    .map((order) => Number(order.data().orderNo))
-    .filter((value) => Number.isInteger(value) && value > 0);
-  const initialValue = Math.max(existingOrders.size, ...existingOrderNumbers, 0);
-  const nextValue = await runTransaction(firestore, async (transaction) => {
-    const sequenceSnapshot = await transaction.get(sequenceRef);
-    const currentValue = sequenceSnapshot.exists() ? Number(sequenceSnapshot.data().value) || 0 : initialValue;
-    const nextSequence = currentValue + 1;
-    transaction.set(sequenceRef, { value: nextSequence }, { merge: true });
-    return nextSequence;
-  });
-
-  return String(nextValue).padStart(5, '0');
+  // Generated server-side: public customers are not allowed to read the orders collection.
+  const response = await fetch('/api/order/next-number', { method: 'POST' });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || typeof result?.orderNumber !== 'string') {
+    throw new Error(result?.error || 'Unable to generate order number.');
+  }
+  return result.orderNumber;
 }
 
 async function createNextQuoteNumber(sequenceName: 'quote' | 'freeQuote'): Promise<string> {

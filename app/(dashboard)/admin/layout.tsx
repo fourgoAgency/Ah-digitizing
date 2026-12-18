@@ -3,6 +3,7 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Sidebar from '@/components/(dashboard)/Sidebar';
+import Navbar from '@/components/(dashboard)/Navbar';
 import { AuthProvider, useAuth } from '@/context/AuthProvider';
 
 function AdminFirebaseGate({ children }: { children: ReactNode }) {
@@ -79,6 +80,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   return (
     <AuthProvider>
       <AdminFirebaseGate>
+        <Navbar />
         <div className="flex min-h-[calc(100vh-64px)]">
           <Sidebar />
           <main className="flex-1">{children}</main>

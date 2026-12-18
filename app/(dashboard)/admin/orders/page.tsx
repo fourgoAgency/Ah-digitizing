@@ -21,6 +21,7 @@ type OrderRow = {
   customer: string
   email: string
   paymentStatus: PaymentStatus
+  paymentMethod: string
   orderStatus: OrderStatus
   total: number
   document: OrderDocument
@@ -147,6 +148,22 @@ function getCustomerName(document: OrderDocument) {
   return combinedName || getString(document, ["customerEmail", "email", "deliveryEmail"], "Customer")
 }
 
+function formatPaymentMethod(value: string) {
+  const method = value.trim().toLowerCase()
+  if (method === "whatsapp") return "WhatsApp"
+  if (method === "email") return "Email"
+  if (method === "paypal") return "PayPal"
+  if (method === "card") return "Card"
+  if (method === "payment_slip") return "Payment Slip"
+  return value || "-"
+}
+
+function paymentMethodClass(method: string) {
+  if (method === "WhatsApp") return "bg-emerald-50 text-emerald-700"
+  if (method === "Email") return "bg-blue-50 text-blue-700"
+  return "bg-slate-100 text-slate-600"
+}
+
 function toOrderRow(document: OrderDocument): OrderRow {
   const createdAt = getOrderDate(document)
 
@@ -157,6 +174,7 @@ function toOrderRow(document: OrderDocument): OrderRow {
     customer: getCustomerName(document),
     email: getString(document, ["customerEmail", "email", "deliveryEmail"]),
     paymentStatus: normalizePaymentStatus(getString(document, ["paymentStatus", "status"], "Pending")),
+    paymentMethod: formatPaymentMethod(getString(document, ["paymentSlipVia", "paymentMethod", "paymentType"])),
     orderStatus: normalizeOrderStatus(getString(document, ["orderStatus", "status"], "Ready")),
     total: getOrderTotal(document),
     document,
@@ -345,7 +363,8 @@ export default function OrdersPage() {
         !query ||
         order.orderNo.toLowerCase().includes(query) ||
         order.customer.toLowerCase().includes(query) ||
-        order.email.toLowerCase().includes(query)
+        order.email.toLowerCase().includes(query) ||
+        order.paymentMethod.toLowerCase().includes(query)
       const matchesFilter = filterStatus === "all" || order.paymentStatus === filterStatus || order.orderStatus === filterStatus
 
       return matchesSearch && matchesFilter
@@ -375,12 +394,13 @@ export default function OrdersPage() {
       formatDateTime(order.createdAt),
       order.customer,
       order.email,
+      order.paymentMethod,
       order.paymentStatus,
       order.orderStatus,
       order.total,
     ])
     const csv = [
-      ["Order", "Date", "Customer", "Email", "Payment Status", "Order Status", "Total"].map(escapeCsv).join(","),
+      ["Order", "Date", "Customer", "Email", "Payment Method", "Payment Status", "Order Status", "Total"].map(escapeCsv).join(","),
       ...rows.map((row) => row.map(escapeCsv).join(",")),
     ].join("\n")
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" })
@@ -490,6 +510,7 @@ export default function OrdersPage() {
                   <th className="py-3">Order</th>
                   <th className="py-3">Date</th>
                   <th className="py-3">Customer</th>
+                  <th className="py-3">Payment Method</th>
                   <th className="py-3">Payment status</th>
                   <th className="py-3">Order Status</th>
                   <th className="py-3 text-right">Total</th>
@@ -499,7 +520,7 @@ export default function OrdersPage() {
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={8} className="py-16 text-center text-sm text-slate-400">
+                    <td colSpan={9} className="py-16 text-center text-sm text-slate-400">
                       Loading orders...
                     </td>
                   </tr>
@@ -522,6 +543,9 @@ export default function OrdersPage() {
                       </td>
                       <td className="py-3">{formatDateTime(order.createdAt)}</td>
                       <td className={`py-3 ${isUnread ? "font-medium text-slate-950" : ""}`}>{order.customer}</td>
+                      <td className="py-3">
+                        <span className={`inline-flex h-6 items-center rounded px-2 text-xs font-semibold ${paymentMethodClass(order.paymentMethod)}`}>{order.paymentMethod}</span>
+                      </td>
                       <td className="py-3">
                         <select value={order.paymentStatus} onChange={(event) => updatePaymentStatus(order, event.target.value as PaymentStatus)} className={`h-6 rounded px-2 text-xs font-semibold outline-none ${statusClass(order.paymentStatus)}`}><option value="Pending">Pending</option><option value="Paid">Paid</option><option value="Received">Received</option></select>
                       </td>
@@ -554,7 +578,7 @@ export default function OrdersPage() {
                   })
                 ) : (
                   <tr>
-                    <td colSpan={8} className="py-16 text-center text-sm text-slate-400">
+                    <td colSpan={9} className="py-16 text-center text-sm text-slate-400">
                       No orders found.
                     </td>
                   </tr>
@@ -620,7 +644,7 @@ export default function OrdersPage() {
                 <DetailField label="Customer Email" value={activeOrder.email} />
                 <DetailField label="Delivery Email" value={getString(activeOrderDocument, ["deliveryEmail", "customerEmail", "email"])} />
                 <DetailField label="Coupon Code" value={getString(activeOrderDocument, ["couponCode", "coupon", "discountCode", "promoCode"])} />
-                <DetailField label="Payment Method" value={getString(activeOrderDocument, ["paymentMethod", "paymentType"])} />
+                <DetailField label="Payment Method" value={activeOrder.paymentMethod} />
                 <DetailField label="Transaction ID" value={getString(activeOrderDocument, ["transactionId", "transactionID", "paymentId", "paymentIntentId", "chargeId"])} />
                 <DetailField label="Payment Time" value={formatDateTime(paymentTime)} />
                 <DetailField label="Payment Status" value={activeOrder.paymentStatus} />

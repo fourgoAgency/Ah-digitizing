@@ -138,7 +138,7 @@ export default function Navbar({ unreadCount: unreadCountProp }: { unreadCount?:
   )
 
   return (
-    <div className='w-full h-16 bg-white border-b border-black flex items-center justify-between px-4'>
+    <div className='w-full h-16 bg-white border-b border-black flex items-center justify-between pl-16 pr-4 md:px-4'>
       <Image src="/logo.png" alt="Logo" width={120} height={120} />
       <div className='flex space-x-4'>
         <Button variant="ghost">
@@ -167,7 +167,7 @@ export default function Navbar({ unreadCount: unreadCountProp }: { unreadCount?:
               notifications.map((notification) => (
                 <DropdownMenuItem
                   key={notification.id}
-                  className="flex flex-col items-start gap-1 rounded-md px-3 py-3 hover:bg-slate-100"
+                  className="group flex flex-col items-start gap-1 rounded-md px-3 py-3 hover:bg-primary focus:bg-primary"
                   onClick={async () => {
                     try {
                       await updateDocument('notifications', notification.id, { read: true })
@@ -176,8 +176,8 @@ export default function Navbar({ unreadCount: unreadCountProp }: { unreadCount?:
                     }
                   }}
                 >
-                  <span className="font-medium text-sm text-foreground">{notification.title}</span>
-                  <span className="text-xs text-muted-foreground">{formatTimeAgo(notification.time)}</span>
+                  <span className="font-medium text-sm text-foreground group-hover:text-white group-focus:text-white">{notification.title}</span>
+                  <span className="text-xs text-muted-foreground group-hover:text-white group-focus:text-white">{formatTimeAgo(notification.time)}</span>
                 </DropdownMenuItem>
               ))
             )}

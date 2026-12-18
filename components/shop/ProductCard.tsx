@@ -22,6 +22,7 @@ export default function ProductCard({
 }: ProductCardProps) {
   const { openCart, addItem } = useCartSidebar();
   const soldLabel = `${product.totalSold}+ sold`;
+  const heroImage = product.heroImage?.trim() || "/logo.png";
 
   const articleClass =
     imageVariant === "largeSquare"
@@ -64,7 +65,7 @@ export default function ProductCard({
         <Link href={`/shop/${product.slug}`} className={restImageClass}>
           <div className="relative h-full w-full bg-white cursor-pointer">
             <Image
-              src={product.heroImage}
+              src={heroImage}
               alt={product.title}
               fill
               className="object-contain"
@@ -113,7 +114,7 @@ export default function ProductCard({
               </div>
             ) : null}
             <Image
-              src={product.heroImage}
+              src={heroImage}
               alt={product.title}
               fill
               className="object-contain transition duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03] group-focus-within:scale-[1.03]"

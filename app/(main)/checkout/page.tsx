@@ -15,7 +15,31 @@ import {
   getServerTimestamp
 } from "@/lib/firebase";
 
-type PaymentMethod = "card" | "paypal";
+const PAYMENT_EMAIL = "ahdigitizing@gmail.com";
+const PAYMENT_WHATSAPP_INTL = "923004264955";
+
+type SlipMethod = "whatsapp" | "email";
+type PlacedOrder = { orderNo: string; total: number; customerName: string; email: string; method: SlipMethod };
+
+function paymentSlipMessage(order: PlacedOrder) {
+  return [
+    "Hello AH Digitizing, I am sending the payment slip for my order.",
+    `Order No: ${order.orderNo}`,
+    `Amount: ${formatPrice(order.total)}`,
+    `Name: ${order.customerName}`,
+    `Email: ${order.email}`,
+  ].join("\n");
+}
+
+function buildWhatsAppLink(order: PlacedOrder) {
+  return `https://wa.me/${PAYMENT_WHATSAPP_INTL}?text=${encodeURIComponent(paymentSlipMessage(order))}`;
+}
+
+function buildEmailLink(order: PlacedOrder) {
+  const subject = `Payment Slip - Order ${order.orderNo}`;
+  const body = `${paymentSlipMessage(order)}\n\n(Please attach your payment slip to this email.)`;
+  return `mailto:${PAYMENT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
 type AppliedCoupon = {
   id: string;
   code: string;
@@ -27,7 +51,8 @@ type CouponData = Exclude<AppliedCoupon, null>;
 
 export default function CheckoutPage() {
   const { items, clearCart } = useCartSidebar();
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("card");
+  const [submittingWith, setSubmittingWith] = useState<SlipMethod | null>(null);
+  const [placedOrder, setPlacedOrder] = useState<PlacedOrder | null>(null);
   const [couponCode, setCouponCode] = useState("");
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [placingOrder, setPlacingOrder] = useState(false);
@@ -126,13 +151,27 @@ export default function CheckoutPage() {
   async function handlePlaceOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
+    const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    const paymentMethod: SlipMethod = submitter?.value === "email" ? "email" : "whatsapp";
+
     if (items.length === 0) {
       setStatusMessage("Your cart is empty.");
       return;
     }
 
+    // Open the WhatsApp tab during the click itself: once we await the order save,
+    // Chrome no longer treats window.open as user-initiated and blocks it.
+    const whatsappWindow = paymentMethod === "whatsapp" ? window.open("", "_blank") : null;
+    if (whatsappWindow) {
+      whatsappWindow.document.title = "Opening WhatsApp...";
+      whatsappWindow.document.body.innerHTML =
+        '<p style="font-family:sans-serif;text-align:center;margin-top:20vh;color:#374151">Placing your order and opening WhatsApp...</p>';
+    }
+
     setPlacingOrder(true);
+    setSubmittingWith(paymentMethod);
     setStatusMessage(null);
+    setPlacedOrder(null);
 
     try {
       // SECURE DOUBLE CHECK: Verify data row snapshots again on execution
@@ -182,6 +221,7 @@ export default function CheckoutPage() {
         deliveryEmail: customerDetails.deliveryEmail || customerDetails.email,
         instructions: customerDetails.instructions || null,
         paymentMethod,
+        paymentSlipVia: paymentMethod,
         paymentStatus: "Pending",
         orderStatus: "Ready",
         subtotal: finalSubtotal,
@@ -192,22 +232,36 @@ export default function CheckoutPage() {
         updatedAt: getServerTimestamp(),
       });
 
-      try {
-        await fetch("/api/order/notify", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            event: "order_placed",
-            orderId,
-            customerEmail: customerDetails.email,
-            orderType: "shop",
-            paymentMethod,
-          }),
-        });
-      } catch {
-        // Notification failure protection fallback
-      }
+      // Admin "new order" notification. Not awaited, so WhatsApp / email opens right away;
+      // keepalive lets the request finish even if this tab navigates.
+      fetch("/api/order/notify", {
+        method: "POST",
+        keepalive: true,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "place",
+          orderId,
+          customerEmail: customerDetails.email,
+          orderType: "Shop",
+        }),
+      }).catch(() => {
+        // Notification failure should not block the order.
+      });
 
+      const placed: PlacedOrder = { orderNo, total: finalTotal, customerName, email: customerDetails.email, method: paymentMethod };
+      setPlacedOrder(placed);
+      if (paymentMethod === "whatsapp") {
+        const link = buildWhatsAppLink(placed);
+        if (whatsappWindow && !whatsappWindow.closed) {
+          whatsappWindow.opener = null;
+          whatsappWindow.location.href = link;
+        } else {
+          // Popup was blocked: open WhatsApp in this tab instead.
+          window.location.href = link;
+        }
+      } else {
+        window.location.href = buildEmailLink(placed);
+      }
       clearCart();
       setAppliedCoupon(null);
       setCouponCode("");
@@ -219,12 +273,14 @@ export default function CheckoutPage() {
         deliveryEmail: "",
         instructions: "",
       });
-      setStatusMessage(`Thank you! Your order ${orderNo} has been placed.`);
+      setStatusMessage(`Thank you! Your order ${orderNo} has been placed. Please send your payment slip to confirm it.`);
     } catch (error) {
+      whatsappWindow?.close();
       console.error("Checkout process pipeline error:", error);
       setStatusMessage("We could not complete your layout transaction.");
     } finally {
       setPlacingOrder(false);
+      setSubmittingWith(null);
     }
   }
 
@@ -237,7 +293,7 @@ export default function CheckoutPage() {
               <p className="text-xs font-semibold uppercase tracking-[0.3em] text-gray-400">
                 Checkout
               </p>
-              <h1 className="text-3xl font-bold text-gray-900">Secure Checkout</h1>
+              <h1 className="text-3xl font-bold text-gray-900">Checkout</h1>
             </div>
             <Link
               href="/cart"
@@ -332,89 +388,58 @@ export default function CheckoutPage() {
                     </div>
                   </div>
 
-                  {/* Payment Method */}
-                  <div className="rounded-2xl border border-gray-200 p-6">
-                    <h2 className="text-lg font-semibold text-gray-900">Payment Method</h2>
-                    <div className="mt-4 grid gap-3">
-                      <label className="flex items-center gap-3 rounded-xl border border-gray-200 px-4 py-3 text-sm">
-                        <input
-                          type="radio"
-                          name="payment"
-                          checked={paymentMethod === "card"}
-                          onChange={() => setPaymentMethod("card")}
-                        />
-                        Credit / Debit Card
-                      </label>
-                      <label className="flex items-center gap-3 rounded-xl border border-gray-200 px-4 py-3 text-sm">
-                        <input
-                          type="radio"
-                          name="payment"
-                          checked={paymentMethod === "paypal"}
-                          onChange={() => setPaymentMethod("paypal")}
-                        />
-                        PayPal
-                      </label>
-                    </div>
-
-                    {paymentMethod === "card" && (
-                      <div className="mt-5 grid gap-4 sm:grid-cols-2">
-                        <div className="space-y-2 sm:col-span-2">
-                          <label className="text-sm font-semibold text-gray-700">Card Number</label>
-                          <input
-                            type="text"
-                            className="w-full rounded-xl border border-gray-200 px-4 py-2 text-sm outline-none focus:border-primary"
-                            placeholder="eg: 1234 5678 9012 3456"
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <label className="text-sm font-semibold text-gray-700">Expiry Date</label>
-                          <input
-                            type="text"
-                            className="w-full rounded-xl border border-gray-200 px-4 py-2 text-sm outline-none focus:border-primary"
-                            placeholder="MM/YY"
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <label className="text-sm font-semibold text-gray-700">CCV</label>
-                          <input
-                            type="text"
-                            className="w-full rounded-xl border border-gray-200 px-4 py-2 text-sm outline-none focus:border-primary"
-                            placeholder="eg: 123"
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    {paymentMethod === "paypal" && (
-                      <div className="mt-5 rounded-2xl border border-dashed border-gray-200 p-4 text-center">
-                        <p className="text-sm font-semibold text-gray-700">Scan PayPal QR</p>
-                        <div className="mt-3 flex justify-center">
-                          <Image
-                            src="/checkout/paypal-qr.svg"
-                            alt="PayPal QR"
-                            width={180}
-                            height={180}
-                          />
-                        </div>
-                        <p className="mt-3 text-xs text-gray-500">
-                          Scan to complete configuration instantly.
-                        </p>
-                      </div>
-                    )}
-                  </div>
-
                   {statusMessage ? (
                     <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4 text-sm text-emerald-700">
                       {statusMessage}
                     </div>
                   ) : null}
-                  <button
-                    type="submit"
-                    disabled={placingOrder}
-                    className="w-full rounded-full cursor-pointer bg-primary px-5 py-3 text-sm font-semibold text-white transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {placingOrder ? "Placing Order..." : "Place Order"}
-                  </button>
+                  {placedOrder ? (
+                    <div className="rounded-2xl border border-primary/30 bg-primary/5 p-5 text-sm text-gray-700">
+                      <p className="font-semibold text-gray-900">
+                        Next step: send your payment slip for order {placedOrder.orderNo} ({formatPrice(placedOrder.total)})
+                      </p>
+                      <p className="mt-1">Your order will be processed once we receive and verify the payment slip.</p>
+                      <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+                        {placedOrder.method === "whatsapp" ? (
+                        <a
+                          href={buildWhatsAppLink(placedOrder)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex-1 rounded-full bg-[#25D366] px-5 py-3 text-center font-semibold text-white transition hover:opacity-90"
+                        >
+                          Send Slip on WhatsApp
+                        </a>
+                        ) : (
+                        <a
+                          href={buildEmailLink(placedOrder)}
+                          className="flex-1 rounded-full border border-primary px-5 py-3 text-center font-semibold text-primary transition hover:bg-primary hover:text-white"
+                        >
+                          Send Slip by Email
+                        </a>
+                        )}
+                      </div>
+                    </div>
+                  ) : null}
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <button
+                      type="submit"
+                      name="slipMethod"
+                      value="whatsapp"
+                      disabled={placingOrder}
+                      className="w-full rounded-full cursor-pointer bg-[#25D366] px-5 py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {submittingWith === "whatsapp" ? "Placing Order..." : "Submit with WhatsApp"}
+                    </button>
+                    <button
+                      type="submit"
+                      name="slipMethod"
+                      value="email"
+                      disabled={placingOrder}
+                      className="w-full rounded-full cursor-pointer bg-primary px-5 py-3 text-sm font-semibold text-white transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {submittingWith === "email" ? "Placing Order..." : "Submit with Email"}
+                    </button>
+                  </div>
                 </form>
 
                 <aside className="h-fit rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
@@ -426,7 +451,7 @@ export default function CheckoutPage() {
                         <div key={item.product.id} className="flex items-center gap-3">
                           <div className="relative h-14 w-14 overflow-hidden rounded-lg bg-gray-100">
                             <Image
-                              src={item.product.heroImage}
+                              src={item.product.heroImage?.trim() || "/logo.png"}
                               alt={item.product.title}
                               fill
                               className="object-cover"
