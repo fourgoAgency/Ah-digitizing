@@ -1,4 +1,5 @@
 "use client"
+import { useUrlSearchQuery } from "@/components/(dashboard)/useUrlSearchQuery"
 
 import { FormEvent, useEffect, useMemo, useState } from "react"
 import { collection, onSnapshot } from "firebase/firestore"
@@ -75,7 +76,7 @@ export default function BlogAdminPage() {
   const [blogs, setBlogs] = useState<BlogDocument[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [searchQuery, setSearchQuery] = useState("")
+  const [searchQuery, setSearchQuery] = useUrlSearchQuery()
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingBlog, setEditingBlog] = useState<BlogDocument | null>(null)

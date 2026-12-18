@@ -4,7 +4,8 @@ import Image from 'next/image'
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '../ui/button'
-import { Bell, ChevronDown, Search } from 'lucide-react'
+import { Bell, ChevronDown } from 'lucide-react'
+import AdminGlobalSearch from './AdminGlobalSearch'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '../ui/dropdown-menu'
 import { firestore, signOutUser, updateDocument } from '../../lib/firebase'
 import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore'
@@ -140,12 +141,7 @@ export default function Navbar({ unreadCount: unreadCountProp }: { unreadCount?:
   return (
     <div className='w-full h-16 bg-white border-b border-black flex items-center justify-between pl-16 pr-4 md:px-4'>
       <Image src="/logo.png" alt="Logo" width={120} height={120} />
-      <div className='flex space-x-4'>
-        <Button variant="ghost">
-          <Search className="h-4 w-4" />
-        </Button>
-        <input type="text" placeholder="Search..." className="hidden md:block rounded-md px-auto py-1 focus:outline-none focus:ring-2 focus:ring-primary" />
-      </div>
+      <AdminGlobalSearch />
       <div className="flex justify-between items-center space-x-4">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

@@ -1,4 +1,5 @@
 "use client"
+import { useUrlSearchQuery } from "@/components/(dashboard)/useUrlSearchQuery"
 
 import { FormEvent, useEffect, useMemo, useState } from "react"
 import { collection, onSnapshot, serverTimestamp } from "firebase/firestore"
@@ -188,7 +189,7 @@ export default function ProductsPage() {
   const [categories, setCategories] = useState<CategoryDocument[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [searchQuery, setSearchQuery] = useState("")
+  const [searchQuery, setSearchQuery] = useUrlSearchQuery()
   const [filterCategory, setFilterCategory] = useState("all")
   const [filterType, setFilterType] = useState<"all" | ProductType>("all")
   const [selectedIds, setSelectedIds] = useState<string[]>([])

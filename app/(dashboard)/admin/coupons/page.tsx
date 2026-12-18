@@ -1,4 +1,5 @@
 "use client"
+import { useUrlSearchQuery } from "@/components/(dashboard)/useUrlSearchQuery"
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react"
 import { Edit2, Plus, Search, Trash2 } from "lucide-react"
@@ -57,7 +58,7 @@ export default function CouponsPage() {
   const [loading, setLoading]         = useState(true)
   const [fetchError, setFetchError]   = useState<string | null>(null)
 
-  const [searchQuery, setSearchQuery] = useState("")
+  const [searchQuery, setSearchQuery] = useUrlSearchQuery()
   const [activeTab, setActiveTab]     = useState<(typeof tabs)[number]>("All Coupons")
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [page, setPage]               = useState(1)

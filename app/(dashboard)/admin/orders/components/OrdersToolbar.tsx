@@ -9,6 +9,12 @@ const turnaroundOptions = ["all", "Standard", "Rush", "Super Rush"] as const;
 const turnaroundFilterPaths = ["/admin/orders/get-quote", "/admin/orders/get-free-quote"];
 
 export function OrdersToolbar() {
+  // Re-mount when ?q= changes (e.g. from the header search) so the input shows the new term.
+  const searchParams = useSearchParams();
+  return <OrdersToolbarInner key={searchParams.get("q") || ""} />;
+}
+
+function OrdersToolbarInner() {
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
