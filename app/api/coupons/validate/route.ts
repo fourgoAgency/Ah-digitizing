@@ -8,7 +8,12 @@ type CouponData = {
   usage?: string | number;
   isActive?: boolean;
   status?: string;
-  expiryDate?: FirebaseFirestore.Timestamp | Date | string;
+  expiryDate?: FirebaseFirestore.Timestamp | Date | string | null;
+  startsAt?: string | null;
+  usageLimit?: number | null;
+  appliesTo?: string;
+  selectedProductIds?: string[];
+  selectedCategorySlugs?: string[];
 };
 
 function isExpired(expiryDate: CouponData['expiryDate']) {
@@ -26,6 +31,12 @@ function isExpired(expiryDate: CouponData['expiryDate']) {
 function isActiveCoupon(data: CouponData) {
   if (data.isActive === false) return false;
   if (typeof data.status === 'string' && data.status.toLowerCase() !== 'active') return false;
+  if (data.startsAt) {
+    const startsAt = new Date(data.startsAt);
+    if (Number.isFinite(startsAt.getTime()) && new Date() < startsAt) return false;
+  }
+  const usageLimit = Number(data.usageLimit);
+  if (Number.isFinite(usageLimit) && usageLimit > 0 && Number(data.usage ?? 0) >= usageLimit) return false;
   return !isExpired(data.expiryDate);
 }
 
@@ -65,6 +76,10 @@ export async function POST(req: Request) {
         discountValue: data.discountValue,
         type: data.type,
         usage: data.usage ?? 0,
+        // Which cart items the discount applies to (checked in checkout).
+        appliesTo: data.appliesTo || 'all-products',
+        selectedProductIds: Array.isArray(data.selectedProductIds) ? data.selectedProductIds : [],
+        selectedCategorySlugs: Array.isArray(data.selectedCategorySlugs) ? data.selectedCategorySlugs : [],
       },
     });
   } catch (err) {

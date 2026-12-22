@@ -5,6 +5,7 @@ import { collection, onSnapshot, serverTimestamp } from "firebase/firestore"
 import { Download, Eye, Trash2, X } from "lucide-react"
 import { deleteDocument, firestore, updateDocument } from "@/lib/firebase"
 import { useSearchParams } from "next/navigation"
+import Pagination from "@/components/(dashboard)/Pagination"
 
 type OrderStatus = "Ready" | "Shipped" | "Received"
 type PaymentStatus = "Paid" | "Pending" | "Received"
@@ -309,7 +310,11 @@ export default function OrdersPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [activeOrder, setActiveOrder] = useState<OrderRow | null>(null)
   const [products, setProducts] = useState<ProductDocument[]>([])
-  const [page, setPage] = useState(1)
+  // Page is tied to the current filters, so changing search/status jumps back to page 1.
+  const filterKey = searchParams.toString()
+  const [pageState, setPageState] = useState({ filterKey, page: 1 })
+  const page = pageState.filterKey === filterKey ? pageState.page : 1
+  const setPage = (nextPage: number) => setPageState({ filterKey, page: nextPage })
   const [unreadOrderIds, setUnreadOrderIds] = useState<Set<string>>(new Set())
 
   useEffect(() => {
@@ -355,7 +360,7 @@ export default function OrdersPage() {
   }, [])
 
   const filteredOrders = useMemo(() => {
-    const query = (searchParams.get("q") || "").trim().toLowerCase()
+    const query = (searchParams.get("q") || "").trim().toLowerCase().replace(/^#/, "")
     const filterStatus = searchParams.get("status") || "all"
 
     return orders.filter((order) => {
@@ -365,7 +370,12 @@ export default function OrdersPage() {
         order.customer.toLowerCase().includes(query) ||
         order.email.toLowerCase().includes(query) ||
         order.paymentMethod.toLowerCase().includes(query)
-      const matchesFilter = filterStatus === "all" || order.paymentStatus === filterStatus || order.orderStatus === filterStatus
+      // "payment:Paid" / "order:Shipped" target one field; a bare value (old links) matches either.
+      const [statusField, statusValue] = filterStatus.includes(":") ? filterStatus.split(":") : ["any", filterStatus]
+      const matchesFilter =
+        filterStatus === "all" ||
+        (statusField !== "order" && order.paymentStatus === statusValue) ||
+        (statusField !== "payment" && order.orderStatus === statusValue)
 
       return matchesSearch && matchesFilter
     })
@@ -436,11 +446,13 @@ export default function OrdersPage() {
   }
 
   async function deleteSelectedOrders() {
-    if (selectedIds.length === 0) return
-    const confirmed = window.confirm(`Delete ${selectedIds.length} selected order${selectedIds.length === 1 ? "" : "s"}?`)
+    // Only delete selected rows that are still shown by the current filter.
+    const idsToDelete = selectedIds.filter((id) => filteredOrders.some((order) => order.id === id))
+    if (idsToDelete.length === 0) return
+    const confirmed = window.confirm(`Delete ${idsToDelete.length} selected order${idsToDelete.length === 1 ? "" : "s"}?`)
     if (!confirmed) return
 
-    await Promise.all(selectedIds.map((id) => deleteDocument("orders", id)))
+    await Promise.all(idsToDelete.map((id) => deleteDocument("orders", id)))
     setSelectedIds([])
   }
 
@@ -588,33 +600,7 @@ export default function OrdersPage() {
           </div>
 
           <footer className="mt-5 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setPage((current) => Math.max(current - 1, 1))}
-                className="h-8 min-w-8 rounded text-slate-500 hover:bg-slate-100"
-              >
-                ←
-              </button>
-              {Array.from({ length: Math.min(pageCount, 5) }, (_, index) => index + 1).map((pageNumber) => (
-                <button
-                  key={pageNumber}
-                  type="button"
-                  onClick={() => setPage(pageNumber)}
-                  className={`h-8 min-w-8 rounded ${pageNumber === currentPage ? "bg-blue-50 text-blue-600" : "hover:bg-slate-100"}`}
-                >
-                  {pageNumber}
-                </button>
-              ))}
-              {pageCount > 5 ? <span className="px-2">...</span> : null}
-              <button
-                type="button"
-                onClick={() => setPage((current) => Math.min(current + 1, pageCount))}
-                className="h-8 min-w-8 rounded text-slate-500 hover:bg-slate-100"
-              >
-                →
-              </button>
-            </div>
+            <Pagination currentPage={currentPage} pageCount={pageCount} onPageChange={setPage} />
             <span>{filteredOrders.length} Results</span>
           </footer>
         </section>

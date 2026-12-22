@@ -160,7 +160,13 @@ export function PhoneInputField<TFieldValues extends FieldValues>({
       render={({ field, fieldState }) => {
         const rawValue = (field.value as string | undefined) ?? "";
         const inferredCountryCode = findCountryByPhoneValue(rawValue);
-        const effectiveCountryCode = inferredCountryCode ?? selectedCountryCode;
+        // Keep the country the user picked while the number still uses its dial code. Otherwise shared
+        // codes snap to another country (Canada -> US for +1, UK -> Guernsey for +44).
+        const selectedDialCode = getDialCodeByCountry(selectedCountryCode);
+        const effectiveCountryCode =
+          selectedCountryCode && selectedDialCode && rawValue.startsWith(selectedDialCode)
+            ? selectedCountryCode
+            : inferredCountryCode ?? selectedCountryCode;
         const currentDialCode = getDialCodeByCountry(effectiveCountryCode);
         const localDigits = currentDialCode && rawValue.startsWith(currentDialCode)
           ? rawValue.slice(currentDialCode.length).replace(/\D/g, "")

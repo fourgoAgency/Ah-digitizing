@@ -5,6 +5,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react"
 import { collection, onSnapshot, serverTimestamp } from "firebase/firestore"
 import { Download, Edit2, Plus, Search, Trash2 } from "lucide-react"
 import { deleteDocument, firestore, setDocument, updateDocument, uploadFile } from "@/lib/firebase"
+import Pagination from "@/components/(dashboard)/Pagination"
 
 type CategoryDocument = {
   id: string
@@ -271,7 +272,7 @@ export default function ProductsPage() {
           ...current,
           title: value as string,
           slug: slugify(value as string),
-          seoTitle: current.seoTitle || (value as string),
+          seoTitle: !current.seoTitle || current.seoTitle === current.title ? (value as string) : current.seoTitle,
         }
       }
       if (key === "category") {
@@ -289,7 +290,6 @@ export default function ProductsPage() {
     setImageFile(null)
     setGalleryFiles([])
     setOutputFiles([])
-    setOutputFiles([])
   }
 
   function openEditDialog(product: ProductDocument) {
@@ -299,6 +299,7 @@ export default function ProductsPage() {
     setFormError(null)
     setImageFile(null)
     setGalleryFiles([])
+    setOutputFiles([])
   }
 
   function closeDialog() {
@@ -308,6 +309,7 @@ export default function ProductsPage() {
     setFormError(null)
     setImageFile(null)
     setGalleryFiles([])
+    setOutputFiles([])
   }
 
   function toggleSelected(id: string) {
@@ -324,10 +326,11 @@ export default function ProductsPage() {
   }
 
   async function deleteSelectedProducts() {
-    if (selectedIds.length === 0) return
-    const confirmed = window.confirm(`Delete ${selectedIds.length} selected product${selectedIds.length === 1 ? "" : "s"}?`)
+    const idsToDelete = selectedIds.filter((id) => filteredProducts.some((product) => product.id === id))
+    if (idsToDelete.length === 0) return
+    const confirmed = window.confirm(`Delete ${idsToDelete.length} selected product${idsToDelete.length === 1 ? "" : "s"}?`)
     if (!confirmed) return
-    await Promise.all(selectedIds.map((id) => deleteDocument("products", id)))
+    await Promise.all(idsToDelete.map((id) => deleteDocument("products", id)))
     setSelectedIds([])
   }
 
@@ -629,33 +632,7 @@ export default function ProductsPage() {
           </div>
 
           <footer className="mt-5 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setPage((current) => Math.max(current - 1, 1))}
-                className="h-8 min-w-8 rounded text-slate-500 hover:bg-slate-100"
-              >
-                &larr;
-              </button>
-              {Array.from({ length: Math.min(pageCount, 6) }, (_, index) => index + 1).map((pageNumber) => (
-                <button
-                  key={pageNumber}
-                  type="button"
-                  onClick={() => setPage(pageNumber)}
-                  className={`h-8 min-w-8 rounded ${pageNumber === currentPage ? "bg-blue-50 text-blue-600" : "hover:bg-slate-100"}`}
-                >
-                  {pageNumber}
-                </button>
-              ))}
-              {pageCount > 6 ? <span className="px-2">...</span> : null}
-              <button
-                type="button"
-                onClick={() => setPage((current) => Math.min(current + 1, pageCount))}
-                className="h-8 min-w-8 rounded text-slate-500 hover:bg-slate-100"
-              >
-                &rarr;
-              </button>
-            </div>
+            <Pagination currentPage={currentPage} pageCount={pageCount} onPageChange={setPage} />
             <span>{filteredProducts.length} Results</span>
           </footer>
         </section>

@@ -72,6 +72,17 @@ function blogToForm(blog: BlogDocument): BlogFormState {
   }
 }
 
+/** Firestore Timestamp, ISO string or epoch number -> milliseconds (0 when missing), for newest-first sorting. */
+function toMillis(value: unknown): number {
+  if (!value) return 0
+  if (typeof value === "number") return value
+  if (typeof value === "string") return new Date(value).getTime() || 0
+  if (value instanceof Date) return value.getTime()
+  const record = value as { toMillis?: () => number; seconds?: number }
+  if (typeof record.toMillis === "function") return record.toMillis()
+  return typeof record.seconds === "number" ? record.seconds * 1000 : 0
+}
+
 export default function BlogAdminPage() {
   const [blogs, setBlogs] = useState<BlogDocument[]>([])
   const [loading, setLoading] = useState(true)
@@ -91,7 +102,7 @@ export default function BlogAdminPage() {
         setBlogs(
           snapshot.docs
             .map((document) => ({ ...document.data(), id: document.id } as BlogDocument))
-            .sort((a, b) => (b.createdAt ? 1 : 0) - (a.createdAt ? 1 : 0))
+            .sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt))
         )
         setLoading(false)
       },
@@ -158,10 +169,12 @@ export default function BlogAdminPage() {
   }
 
   async function deleteSelectedBlogs() {
-    if (selectedIds.length === 0) return
-    const confirmed = window.confirm(`Delete ${selectedIds.length} selected blog post${selectedIds.length === 1 ? "" : "s"}?`)
+    // Only delete selected posts that are still shown by the search.
+    const idsToDelete = selectedIds.filter((id) => filteredBlogs.some((blog) => blog.id === id))
+    if (idsToDelete.length === 0) return
+    const confirmed = window.confirm(`Delete ${idsToDelete.length} selected blog post${idsToDelete.length === 1 ? "" : "s"}?`)
     if (!confirmed) return
-    await Promise.all(selectedIds.map((id) => deleteDocument("blogs", id)))
+    await Promise.all(idsToDelete.map((id) => deleteDocument("blogs", id)))
     setSelectedIds([])
   }
 

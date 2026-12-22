@@ -135,11 +135,6 @@ export default function Pricing({ slug, plans, portfolioItems, loading }: Pricin
     };
   }, [open]);
 
-  useEffect(() => {
-  setOpen(false);
-  setActive(false);
-  setActivePlanId(null);
-}, [slug]);
 
   return (
     <section className="relative flex justify-center px-4 py-16 sm:py-24 bg-slate-100 overflow-hidden">
@@ -148,7 +143,7 @@ export default function Pricing({ slug, plans, portfolioItems, loading }: Pricin
         initial="hidden"
         animate="visible"
         variants={cardsContainerVariants}
-        className="grid grid-cols-1 justify-items-center gap-10 md:grid-cols-2 md:gap-12 xl:grid-cols-3 xl:gap-20 2xl:gap-50 md:[&>*:last-child:nth-child(odd)]:col-span-2 xl:[&>*:last-child:nth-child(odd)]:col-span-1"
+        className="grid grid-cols-1 justify-items-center gap-10 md:grid-cols-2 md:gap-12 xl:grid-cols-3 xl:gap-12 2xl:gap-16 md:[&>*:last-child:nth-child(odd)]:col-span-2 xl:[&>*:last-child:nth-child(odd)]:col-span-1"
       >
         {plans.map((plan, index) => {
           const accent = accents[index % accents.length];
@@ -171,7 +166,7 @@ export default function Pricing({ slug, plans, portfolioItems, loading }: Pricin
                       position: "fixed",
                       right: "0",
                       top: "50%",
-                      width: "20%",
+                      width: "min(22rem, 24vw)",
                       transform: active
                         ? "translateY(-50%) translateX(0)"
                         : "translateY(-50%) translateX(-40px)",
@@ -250,7 +245,7 @@ export default function Pricing({ slug, plans, portfolioItems, loading }: Pricin
 
           <div
             className={`fixed left-1/2 top-1/2 max-h-[85vh] w-[92%] -translate-x-1/2 -translate-y-1/2 overflow-auto bg-white p-5 shadow-2xl rounded-xl transition-opacity duration-300 sm:p-6
-              lg:left-10 lg:w-[70%] lg:translate-x-0 lg:max-h-screen
+              lg:left-10 lg:right-[calc(min(22rem,24vw)+4rem)] lg:w-auto lg:translate-x-0 lg:max-h-[90vh]
               ${active ? "opacity-100" : "opacity-0"}
             `}
           >
@@ -265,11 +260,11 @@ export default function Pricing({ slug, plans, portfolioItems, loading }: Pricin
               {category} portfolio
             </div>
 
-            <div className="grid grid-cols-2 gap-4 lg:grid-rows-2 lg:grid-cols-5 overflow-auto px-2">
+            <div className="grid grid-cols-2 gap-3 overflow-auto px-2 sm:gap-4 md:grid-cols-3 lg:h-[min(70vh,40rem)] lg:grid-cols-5 lg:grid-rows-2">
               {previewItems.map((item, index) => (
                 <div
                   key={`${item.id}-${index}`}
-                  className="h-24 sm:h-28 md:h-32 lg:h-full overflow-hidden rounded-lg"
+                  className="h-28 sm:h-32 md:h-36 lg:h-full overflow-hidden rounded-lg"
                 >
                   <img
                     src={item.src}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, CheckCircle2, ChevronDown, Clock3, Download, RotateCcw, UploadCloud } from 'lucide-react';
 import { useAuth } from '@/context/AuthProvider';
 
@@ -36,6 +36,7 @@ function FilterDropdown({
   open,
   onToggle,
   onChange,
+  onClose,
 }: {
   label: string;
   value: string;
@@ -43,14 +44,47 @@ function FilterDropdown({
   open: boolean;
   onToggle: () => void;
   onChange: (value: string) => void;
+  onClose: () => void;
 }) {
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const [menuPosition, setMenuPosition] = useState<{ top: number; left: number } | null>(null);
+
+  // Close on outside click, Escape, scroll or resize. The menu is position:fixed so the table's
+  // overflow container can't clip it.
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (!wrapperRef.current?.contains(event.target as Node)) onClose();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    const onViewportChange = () => onClose();
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onViewportChange);
+    window.addEventListener('scroll', onViewportChange, true);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onViewportChange);
+      window.removeEventListener('scroll', onViewportChange, true);
+    };
+  }, [open, onClose]);
+
   return (
-    <div className="relative min-w-40 scale-z-100">
+    <div ref={wrapperRef} className="relative min-w-40 scale-z-100">
       <button
+        ref={buttonRef}
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
-        onClick={onToggle}
+        onClick={() => {
+          const rect = buttonRef.current?.getBoundingClientRect();
+          if (rect) setMenuPosition({ top: rect.bottom + 8, left: rect.left });
+          onToggle();
+        }}
         className={`flex w-full items-center justify-between gap-3 rounded-lg px-2 py-1 text-left transition ${
           open ? 'bg-slate-100 text-slate-950' : 'hover:bg-slate-100/80'
         }`}
@@ -59,8 +93,8 @@ function FilterDropdown({
         <ChevronDown className={`h-4 w-4 text-slate-500 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
 
-      {open ? (
-        <div className="absolute left-0 top-[calc(100%+8px)] z-50 min-w-48 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 text-left normal-case tracking-normal shadow-xl ring-1 ring-slate-950/5" role="listbox">
+      {open && menuPosition ? (
+        <div style={{ top: menuPosition.top, left: menuPosition.left }} className="fixed z-50 min-w-48 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 text-left normal-case tracking-normal shadow-xl ring-1 ring-slate-950/5" role="listbox">
           {options.map((option) => {
             const selected = value === option.value;
             return (
@@ -215,6 +249,7 @@ export default function DesignerPage() {
   const [orderTypeFilter, setOrderTypeFilter] = useState('');
   const [turnaroundFilter, setTurnaroundFilter] = useState('');
   const [openFilter, setOpenFilter] = useState<'orderType' | 'turnaround' | null>(null);
+  const closeFilter = useMemo(() => () => setOpenFilter(null), []);
   const [newlyAssignedIds, setNewlyAssignedIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
@@ -434,6 +469,7 @@ export default function DesignerPage() {
                       value={orderTypeFilter}
                       open={openFilter === 'orderType'}
                       onToggle={() => setOpenFilter(openFilter === 'orderType' ? null : 'orderType')}
+                      onClose={closeFilter}
                       onChange={(value) => {
                         setOrderTypeFilter(value);
                         setOpenFilter(null);
@@ -452,6 +488,7 @@ export default function DesignerPage() {
                       value={turnaroundFilter}
                       open={openFilter === 'turnaround'}
                       onToggle={() => setOpenFilter(openFilter === 'turnaround' ? null : 'turnaround')}
+                      onClose={closeFilter}
                       onChange={(value) => {
                         setTurnaroundFilter(value);
                         setOpenFilter(null);

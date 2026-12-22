@@ -89,7 +89,7 @@ export default function Sidebar({ ordersCount = 16 }: SidebarProps) {
 			>
 				<div className="mb-5 flex items-center justify-between md:hidden">
 					<Link
-						href="/dashboard"
+						href="/admin"
 						onClick={() => setMobileOpen(false)}
 						className="flex items-center gap-3 rounded-md bg-white/10 p-3"
 					>

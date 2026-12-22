@@ -106,6 +106,7 @@ export default function GetQuotePage() {
           return {
             ...prev,
             orderType: value,
+            ...(prev.orderType !== value ? { outputFormats: [], outputFormatOther: "" } : {}),
             designName: prev.designName,
             fabricType: prev.fabricType,
             appliqueRequired: prev.appliqueRequired,
@@ -116,6 +117,7 @@ export default function GetQuotePage() {
           return {
             ...prev,
             orderType: value,
+            ...(prev.orderType !== value ? { outputFormats: [], outputFormatOther: "" } : {}),
             fabricType: "",
             unitSelect: "",
             width: "",

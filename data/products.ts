@@ -8,6 +8,7 @@ export type ProductCategory =
 
 export type ShopSubcategoryDefinition = {
   label: string;
+  slug?: string;
   href: string;
   category: ProductCategory;
   order?: number;
@@ -29,6 +30,8 @@ export type Product = {
   title: string;
   category: ProductCategory;
   categoryLabel: string;
+  /** Subcategory slug, as saved by the admin product form. */
+  subcategory?: string;
   shortDescription: string;
   description: string;
   price: number;

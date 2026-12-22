@@ -86,7 +86,9 @@ export default function PricingPage() {
   return (
     <div className="min-h-screen bg-gray-50">
       <Hero />
+      {/* key resets the popup state when switching between embroidery and vector */}
       <Pricing
+        key={category}
         slug={category}
         plans={data?.plans ?? []}
         portfolioItems={data?.portfolioItems ?? []}

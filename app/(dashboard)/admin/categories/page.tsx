@@ -115,9 +115,11 @@ export default function CategoriesPage() {
     setForm(emptyForm)
     setEditingTarget(null)
     setFormError(null)
+    setImageFile(null)
   }
 
   function openAddMain() {
+    setImageFile(null)
     setForm({ ...emptyForm, type: "main" })
     setEditingTarget(null)
     setFormError(null)
@@ -125,6 +127,7 @@ export default function CategoriesPage() {
   }
 
   function openAddSub(parentSlug: string) {
+    setImageFile(null)
     setForm({ ...emptyForm, type: "sub", parentSlug })
     setEditingTarget(null)
     setFormError(null)
@@ -173,8 +176,9 @@ export default function CategoriesPage() {
 
   function updateForm<K extends keyof CategoryFormState>(key: K, value: CategoryFormState[K]) {
     setForm((current) => {
-      if (key === "label" && current.type === "main") {
-        return { ...current, label: value as string, slug: current.slug || slugify(value as string) }
+      if (key === "label") {
+        const slugIsAuto = !current.slug || current.slug === slugify(current.label)
+        return { ...current, label: value as string, slug: slugIsAuto ? slugify(value as string) : current.slug }
       }
 
       if (key === "type") {
@@ -216,20 +220,21 @@ export default function CategoriesPage() {
       return
     }
 
-    setSaving(true)
-    if (imageFile) {
-      setUploading(true)
-
-      imageUrl = await uploadFile(
-        imageFile,
-        `categories/${slug}/${Date.now()}-${imageFile.name}`
-      )
-
-      setUploading(false)
+    if (form.type === "sub" && !form.parentSlug) {
+      setFormError("Select a parent category for the subcategory.")
+      return
     }
+
+    setSaving(true)
     setFormError(null)
 
     try {
+      if (imageFile && form.type === "main") {
+        setUploading(true)
+        imageUrl = await uploadFile(imageFile, `categories/${slug}/${Date.now()}-${imageFile.name}`)
+        setUploading(false)
+      }
+
       if (form.type === "main") {
         const existing = editingTarget?.type === "main"
           ? categories.find((category) => category.slug === editingTarget.slug)
@@ -246,8 +251,13 @@ export default function CategoriesPage() {
           createdAt: existing?.createdAt ?? serverTimestamp(),
           updatedAt: serverTimestamp(),
         })
+
+        // Slug is the document id: renaming it wrote a new document, so remove the old one.
+        if (existing && existing.slug !== slug) {
+          await deleteDocument("category", existing.slug)
+        }
       } else {
-        const parentSlug = form.parentSlug || categories[0]?.slug || ""
+        const parentSlug = form.parentSlug
         const parent = categories.find((category) => category.slug === parentSlug)
 
         if (!parent) {
@@ -256,8 +266,13 @@ export default function CategoriesPage() {
 
         const subSlug = normalizeSlug(form.slug, form.label)
         const subcategories = parent.subcategories ?? []
+        // Drop the entry being edited (by its old slug) as well as any entry already using the new slug.
+        const previousSubSlug = editingTarget?.type === "sub" && editingTarget.parentSlug === parent.slug ? editingTarget.slug : null
         const nextSubcategories = [
-          ...subcategories.filter((item) => (item.slug || slugify(item.label)) !== subSlug),
+          ...subcategories.filter((item) => {
+            const itemSlug = item.slug || slugify(item.label)
+            return itemSlug !== subSlug && itemSlug !== previousSubSlug
+          }),
           {
             label,
             slug: subSlug,
@@ -294,6 +309,7 @@ export default function CategoriesPage() {
       setFormError(saveError instanceof Error ? saveError.message : "Unable to save category.")
     } finally {
       setSaving(false)
+      setUploading(false)
     }
   }
 
@@ -467,7 +483,8 @@ export default function CategoriesPage() {
                 <select
                   value={form.type}
                   onChange={(event) => updateForm("type", event.target.value as CategoryFormState["type"])}
-                  className="h-10 w-full rounded border border-slate-200 bg-white px-3 text-sm outline-none focus:border-blue-500"
+                  disabled={Boolean(editingTarget)}
+                  className="h-10 w-full rounded border border-slate-200 bg-white px-3 text-sm outline-none focus:border-blue-500 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
                 >
                   <option value="main">Main category</option>
                   <option value="sub">Subcategory</option>
@@ -500,6 +517,8 @@ export default function CategoriesPage() {
                   className="h-10 w-full rounded border border-slate-200 px-3 text-sm outline-none focus:border-blue-500"
                 />
               </label>
+              {form.type === "main" ? (
+              <>
               <label className="block">
                 <span className="mb-1 block text-[11px] font-semibold text-slate-500">
                   Category Image
@@ -532,6 +551,8 @@ export default function CategoriesPage() {
                   className="h-28 w-28 rounded object-cover"
                 />
               )}
+              </>
+              ) : null}
               <label className="block">
                 <span className="mb-1 block text-[11px] font-semibold text-slate-500">Slug</span>
                 <input

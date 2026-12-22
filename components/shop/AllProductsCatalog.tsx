@@ -17,9 +17,17 @@ import {
 
 type FilterSubcategoryOption = {
   label: string;
+  /** Unique key "<category>::<subcategory-slug>" (the filter component calls it href). */
   href: string;
   count: number;
 };
+
+function slugify(value: string) {
+  return value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+const subcategoryKey = (category: string, subcategorySlug: string) => `${category}::${subcategorySlug}`;
+const categoryOfKey = (key: string) => key.split("::")[0];
 
 
 export default function AllProductsCatalog() {
@@ -34,8 +42,14 @@ export default function AllProductsCatalog() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [sortOption, setSortOption] = useState<SortOption>("relevance");
-  const [selectedCategories, setSelectedCategories] = useState<ProductCategory[]>(urlCategories);
-  const [selectedSubcategories, setSelectedSubcategories] = useState<string[]>([]);
+  // Categories live in the URL (?category=), so footer/home links and back/forward update the filter.
+  const selectedCategories = urlCategories;
+  const [subcategorySelection, setSubcategorySelection] = useState<string[]>([]);
+  // Ignore picked subcategories whose category is no longer selected.
+  const selectedSubcategories = useMemo(
+    () => subcategorySelection.filter((key) => selectedCategories.includes(categoryOfKey(key) as ProductCategory)),
+    [subcategorySelection, selectedCategories]
+  );
   const allProductsGridRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -87,7 +101,8 @@ export default function AllProductsCatalog() {
     const params = new URLSearchParams(searchParams.toString());
     params.delete("category");
     categories.forEach((cat) => params.append("category", cat));
-    router.push(`?${params.toString()}`, { scroll: false });
+    const query = params.toString();
+    router.replace(query ? `?${query}` : "?", { scroll: false });
   };
 
   const categoryOptions = useMemo(() => {
@@ -103,6 +118,7 @@ export default function AllProductsCatalog() {
       (category.subcategories ?? [])
         .map((subcategory) => ({
           ...subcategory,
+          slug: subcategory.slug || slugify(subcategory.label),
           category: category.slug,
         }))
         .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
@@ -117,9 +133,9 @@ export default function AllProductsCatalog() {
           selectedCategories.includes(option.category)
         );
     return baseOptions.map((option) => ({
-      href: option.href,
+      href: subcategoryKey(option.category, option.slug ?? ""),
       label: option.label,
-      count: products.filter((product) => product.category === option.category).length,
+      count: products.filter((product) => product.category === option.category && product.subcategory === option.slug).length,
     }));
   }, [activeSubcategoryDefinitions, selectedCategories, products]);
 
@@ -128,36 +144,36 @@ export default function AllProductsCatalog() {
     let nextProducts = products.filter((product) => {
       const categoryMatch =
         selectedCategories.length === 0 || selectedCategories.includes(product.category);
+      // Subcategories narrow only their own category: with "Caps" picked under Embroidery,
+      // other selected categories still show all their products.
+      const pickedForCategory = selectedSubcategories.filter((key) => categoryOfKey(key) === product.category);
       const subcategoryMatch =
-        selectedSubcategories.length === 0 ||
-        selectedSubcategories.some((subcategoryHref) => {
-          const option = activeSubcategoryDefinitions.find((item) => item.href === subcategoryHref);
-          return option ? option.category === product.category : false;
-        });
+        pickedForCategory.length === 0 ||
+        pickedForCategory.includes(subcategoryKey(product.category, product.subcategory ?? ""));
       const searchMatch =
         normalizedSearch.length === 0 ||
-        product.title.toLowerCase().includes(normalizedSearch) ||
-        product.categoryLabel.toLowerCase().includes(normalizedSearch) ||
-        product.category.toLowerCase().includes(normalizedSearch) ||
-        product.tags.some((tag) => tag.toLowerCase().includes(normalizedSearch));
+        (product.title ?? "").toLowerCase().includes(normalizedSearch) ||
+        (product.categoryLabel ?? "").toLowerCase().includes(normalizedSearch) ||
+        (product.category ?? "").toLowerCase().includes(normalizedSearch) ||
+        (product.tags ?? []).some((tag) => tag.toLowerCase().includes(normalizedSearch));
       return categoryMatch && subcategoryMatch && searchMatch;
     });
 
     if (sortOption === "price-low-to-high") {
-      nextProducts = [...nextProducts].sort((a, b) => a.price - b.price);
+      nextProducts = [...nextProducts].sort((a, b) => Number(a.price) - Number(b.price));
     }
     if (sortOption === "price-high-to-low") {
-      nextProducts = [...nextProducts].sort((a, b) => b.price - a.price);
+      nextProducts = [...nextProducts].sort((a, b) => Number(b.price) - Number(a.price));
     }
     return nextProducts;
-  }, [activeSubcategoryDefinitions, searchQuery, selectedCategories, selectedSubcategories, sortOption, products]);
+  }, [searchQuery, selectedCategories, selectedSubcategories, sortOption, products]);
 
   const activeFilterCount =
     selectedCategories.length +
     selectedSubcategories.length +
     (searchQuery.trim() ? 1 : 0);
 
-  const shouldShowFeaturedSections = selectedCategories.length === 0;
+  const shouldShowFeaturedSections = selectedCategories.length === 0 && !searchQuery.trim();
 
   useEffect(() => {
     if (selectedCategories.length === 0) return;
@@ -166,8 +182,7 @@ export default function AllProductsCatalog() {
 
   const clearAllFilters = () => {
     setSearchQuery("");
-    setSelectedCategories([]);
-    setSelectedSubcategories([]);
+    setSubcategorySelection([]);
     setSortOption("relevance");
     updateCategoriesInURL([]);
   };
@@ -177,18 +192,12 @@ export default function AllProductsCatalog() {
       ? selectedCategories.filter((item) => item !== slug)
       : [...selectedCategories, slug];
 
-    setSelectedCategories(nextCategories);
-    setSelectedSubcategories((previousSubcategories) =>
-      previousSubcategories.filter((subcategoryHref) => {
-        const option = activeSubcategoryDefinitions.find((item) => item.href === subcategoryHref);
-        return option ? nextCategories.includes(option.category) : false;
-      })
-    );
+    setSubcategorySelection((previous) => previous.filter((key) => nextCategories.includes(categoryOfKey(key) as ProductCategory)));
     updateCategoriesInURL(nextCategories);
   };
 
   const toggleSubcategory = (slug: string) => {
-    setSelectedSubcategories((previous) =>
+    setSubcategorySelection((previous) =>
       previous.includes(slug) ? previous.filter((item) => item !== slug) : [...previous, slug]
     );
   };
@@ -221,6 +230,8 @@ export default function AllProductsCatalog() {
             <AllProductsGrid
               filteredProducts={filteredProducts}
               onClearAllAction={clearAllFilters}
+              sortOption={sortOption}
+              onSortChange={setSortOption}
             />
           </section>
         </section>

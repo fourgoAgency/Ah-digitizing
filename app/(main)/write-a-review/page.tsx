@@ -46,6 +46,8 @@ export default function WriteReviewPage() {
     country: "",
     review: "",
   });
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitStatus, setSubmitStatus] = useState<{ type: "success" | "error"; message: string } | null>(null);
   const [isCountryDropdownOpen, setIsCountryDropdownOpen] = useState(false);
   const [countryQuery, setCountryQuery] = useState("");
   const [highlightedIndex, setHighlightedIndex] = useState(0);
@@ -120,10 +122,50 @@ export default function WriteReviewPage() {
     }
   };
 
-  const handleSubmit = () => {
-    console.log("Review submitted:", formData);
-    // Yahan API call karni hai
-    alert("Review submitted successfully!");
+  const handleSubmit = async () => {
+    if (isSubmitting) return;
+    const name = formData.name.trim();
+    const email = formData.email.trim();
+    const review = formData.review.trim();
+
+    if (!name || !email || !formData.country || !review) {
+      setSubmitStatus({ type: "error", message: "Please fill in your name, email, country and review." });
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setSubmitStatus({ type: "error", message: "Please enter a valid email address." });
+      return;
+    }
+    if (review.length < 10) {
+      setSubmitStatus({ type: "error", message: "Please write a few more words in your review (at least 10 characters)." });
+      return;
+    }
+
+    setIsSubmitting(true);
+    setSubmitStatus(null);
+    try {
+      const response = await fetch("/api/review/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          email,
+          country: formData.country,
+          countryName: selectedCountry?.name ?? formData.country,
+          review,
+        }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.error || "Unable to submit your review. Please try again.");
+
+      setFormData({ name: "", email: "", country: "", review: "" });
+      setCountryQuery("");
+      setSubmitStatus({ type: "success", message: "Thank you! Your review has been submitted and will appear once it's approved." });
+    } catch (error) {
+      setSubmitStatus({ type: "error", message: error instanceof Error ? error.message : "Unable to submit your review. Please try again." });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleChange = (
@@ -385,15 +427,27 @@ export default function WriteReviewPage() {
                   transition={{ duration: 0.5, delay: 0.4 }}
                 >
                   <motion.button
+                    type="button"
                     onClick={handleSubmit}
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.98 }}
-                    className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-semibold px-8 py-4 rounded-xl transition-all duration-300 flex items-center justify-center gap-2 shadow-lg cursor-pointer hover:shadow-xl"
+                    disabled={isSubmitting}
+                    whileHover={isSubmitting ? undefined : { scale: 1.02 }}
+                    whileTap={isSubmitting ? undefined : { scale: 0.98 }}
+                    className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-semibold px-8 py-4 rounded-xl transition-all duration-300 flex items-center justify-center gap-2 shadow-lg cursor-pointer hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-70"
                   >
                     <ThumbsUp className="w-5 h-5" />
-                    Submit Review
+                    {isSubmitting ? "Submitting..." : "Submit Review"}
                     <ArrowRight className="w-5 h-5" />
                   </motion.button>
+                  {submitStatus ? (
+                    <p
+                      role={submitStatus.type === "error" ? "alert" : "status"}
+                      className={`mt-4 rounded-xl px-4 py-3 text-sm font-medium ${
+                        submitStatus.type === "success" ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"
+                      }`}
+                    >
+                      {submitStatus.message}
+                    </p>
+                  ) : null}
                 </motion.div>
               </div>
             </div>

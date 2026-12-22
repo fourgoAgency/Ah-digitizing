@@ -33,6 +33,12 @@ type BlogCardProps = {
   post: BlogPost;
 };
 
+function formatPostDate(value: string) {
+  const date = new Date(value);
+  if (!value || Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+}
+
 export default function BlogCard({ post }: BlogCardProps) {
   return (
     <motion.article   initial="hidden"
@@ -58,7 +64,7 @@ export default function BlogCard({ post }: BlogCardProps) {
 
           
         <div className="mt-4 flex items-center justify-between gap-3">
-          <span className="text-xs text-slate-400">{post.date}</span>
+          <span className="text-xs text-slate-400">{formatPostDate(post.date)}</span>
           <div className="cursor-pointer rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-secondary">
             Read More
           </div>

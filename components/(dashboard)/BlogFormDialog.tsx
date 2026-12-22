@@ -4,6 +4,9 @@ import { FormEvent, useRef, useState } from "react"
 import { ImagePlus, UploadCloud, X } from "lucide-react"
 import { uploadFile } from "@/lib/firebase"
 import RichTextEditor from "./RichTextEditor"
+
+// Same values as the tabs on the public blog page (components/blog/BlogSection.tsx).
+const BLOG_CATEGORIES: string[] = ["Embroidery", "Vector", "Reviews"]
 type BlogFormState = {
   title: string
   slug: string
@@ -138,12 +141,20 @@ export default function BlogFormDialog({
               </Field>
 
               <Field label="Category">
-                <input
+                {/* Must be one of the public blog filter tabs, otherwise the post never shows under a tab. */}
+                <select
                   value={form.category}
                   onChange={(event) => onChange("category", event.target.value)}
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm outline-none transition focus:border-primary focus:bg-white"
-                  placeholder="Embroidery"
-                />
+                >
+                  <option value="">Select category</option>
+                  {BLOG_CATEGORIES.map((category) => (
+                    <option key={category} value={category}>
+                      {category}
+                    </option>
+                  ))}
+                  {form.category && !BLOG_CATEGORIES.includes(form.category) ? <option value={form.category}>{form.category} (old)</option> : null}
+                </select>
               </Field>
             </div>
 

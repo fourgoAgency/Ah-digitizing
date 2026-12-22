@@ -23,24 +23,40 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Server not configured' }, { status: 500 });
     }
 
-    const body = await req.json();
-    const { name, email, country, review } = body;
+    const body = await req.json().catch(() => null);
+    const text = (value: unknown, max: number) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
+    const name = text(body?.name, 120);
+    const email = text(body?.email, 200).toLowerCase();
+    const country = text(body?.country, 80);
+    const countryName = text(body?.countryName, 120) || country;
+    const review = text(body?.review, 5000);
 
     if (!name || !email || !country || !review) {
       return NextResponse.json({ error: 'Name, email, country, and review are required.' }, { status: 400 });
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return NextResponse.json({ error: 'Please enter a valid email address.' }, { status: 400 });
+    }
 
     const docRef = await adminFirestore.collection('reviews').add({
-      name: name.trim(),
-      email: email.trim().toLowerCase(),
-      country: country.trim(),
-      review: review.trim(),
+      name,
+      email,
+      country,
+      countryName,
+      review,
       submittedAt: new Date().toISOString(),
       approved: false,
     });
 
-    // Create notification for admin
-    await createReviewNotification('AH Digitizing Service', 5); // Default rating, can be extended later
+    // The review is saved at this point: notification and email problems must not turn it into an error for the customer.
+    try {
+      await createReviewNotification('AH Digitizing Service', 5);
+    } catch (notifyError) {
+      console.error('Review notification failed:', notifyError);
+    }
+
+    const escapeHtml = (value: string) =>
+      value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] as string);
 
     // Send email notification
     const smtpHost = process.env.SMTP_HOST;
@@ -67,30 +83,34 @@ New review submitted:
 
 Name: ${name}
 Email: ${email}
-Country: ${country}
+Country: ${countryName}
 
 Review:
 ${review}
           `,
           html: `
 <h2>New Review Submitted</h2>
-<p><strong>Name:</strong> ${name}</p>
-<p><strong>Email:</strong> ${email}</p>
-<p><strong>Country:</strong> ${country}</p>
+<p><strong>Name:</strong> ${escapeHtml(name)}</p>
+<p><strong>Email:</strong> ${escapeHtml(email)}</p>
+<p><strong>Country:</strong> ${escapeHtml(countryName)}</p>
 <p><strong>Review:</strong></p>
-<p>${review.replace(/\n/g, '<br>')}</p>
+<p>${escapeHtml(review).replace(/\n/g, '<br>')}</p>
           `,
         });
       };
 
       try {
-        await sendMessage(allowSelfSigned);
-      } catch (mailError: unknown) {
-        const message = mailError instanceof Error ? mailError.message : '';
-        if (!message.toLowerCase().includes('self-signed certificate')) {
-          throw mailError;
+        try {
+          await sendMessage(allowSelfSigned);
+        } catch (mailError: unknown) {
+          const message = mailError instanceof Error ? mailError.message : '';
+          if (!message.toLowerCase().includes('self-signed certificate')) {
+            throw mailError;
+          }
+          await sendMessage(true);
         }
-        await sendMessage(true);
+      } catch (mailError) {
+        console.error('Review email notification failed:', mailError);
       }
     }
 

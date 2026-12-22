@@ -82,7 +82,7 @@ async function fetchPortfolioImages(
 
 function SkeletonPriceCard() {
   return (
-    <div className="relative flex h-64 flex-col rounded-[2rem] bg-white mx-5 shadow-xl shadow-slate-900/10 animate-pulse">
+    <div className="relative mx-auto flex h-64 w-full max-w-sm flex-col rounded-[2rem] bg-white shadow-xl shadow-slate-900/10 animate-pulse sm:mx-5 sm:w-auto sm:max-w-none">
       <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6">
         <div className="h-3 w-24 rounded bg-slate-200" />
         <div className="h-10 w-32 rounded bg-slate-200" />
@@ -112,7 +112,7 @@ function PriceCard({
   const accent = accents[index % accents.length];
 
   return (
-    <div className="relative flex h-full flex-col rounded-[2rem] bg-white px-5 pb-8 pt-12 mx-5 text-center shadow-xl shadow-slate-900/10 sm:px-6">
+    <div className="relative mx-auto flex h-full w-full max-w-sm flex-col rounded-[2rem] bg-white px-5 pb-8 pt-12 text-center shadow-xl shadow-slate-900/10 sm:mx-5 sm:w-auto sm:max-w-none sm:px-6">
       <button
         type="button"
         onClick={() => onOpenSample(plan.service)}
@@ -145,6 +145,15 @@ function PriceCard({
         >
           <Link href={`/pricing/${plan.service.toLowerCase()}`}>View Pricing</Link>
         </Button>
+
+        {/* The side "VIEW SAMPLE" tab is hidden on phones, so offer samples here instead */}
+        <button
+          type="button"
+          onClick={() => onOpenSample(plan.service)}
+          className="mx-auto mt-3 cursor-pointer text-[11px] font-semibold uppercase tracking-[0.25em] text-primary sm:hidden"
+        >
+          View Sample
+        </button>
       </div>
     </div>
   );
@@ -271,7 +280,7 @@ export default function Pricing({ serviceKey, serviceLabel }: PricingProps = {})
             viewport={viewportOpts}
             className="text-center"
           >
-            <h2 className="text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl lg:text-6xl">
+            <h2 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-5xl lg:text-6xl">
               Pricing
             </h2>
             <p className="mx-auto my-4 max-w-2xl text-sm text-slate-600 sm:text-base">
@@ -282,7 +291,7 @@ export default function Pricing({ serviceKey, serviceLabel }: PricingProps = {})
 
         {/* CARDS */}
         {pricingLoading ? (
-          <div className={`grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-${skeletonCount}`}>
+          <div className={`grid grid-cols-1 gap-6 sm:grid-cols-2 ${skeletonCount === 3 ? "xl:grid-cols-3" : "xl:grid-cols-4"}`}>
             {Array.from({ length: skeletonCount }).map((_, i) => (
               <SkeletonPriceCard key={i} />
             ))}
@@ -315,7 +324,7 @@ export default function Pricing({ serviceKey, serviceLabel }: PricingProps = {})
           />
 
           <div
-            className={`absolute left-1/2 top-1/2 w-[92%] max-w-6xl -translate-x-1/2 rounded-[2rem] bg-white p-5 shadow-2xl transition-all duration-300 sm:p-6 ${
+            className={`absolute left-1/2 top-1/2 flex max-h-[90vh] w-[92%] max-w-6xl -translate-x-1/2 flex-col rounded-3xl bg-white p-4 shadow-2xl transition-all duration-300 sm:rounded-[2rem] sm:p-6 ${
               active ? "opacity-100 -translate-y-1/2" : "opacity-0 -translate-y-[46%]"
             }`}
           >
@@ -324,7 +333,7 @@ export default function Pricing({ serviceKey, serviceLabel }: PricingProps = {})
                 <p className="text-xs uppercase tracking-[0.35em] text-slate-400">
                   {activeService} portfolio
                 </p>
-                <h3 className="mt-2 text-2xl font-semibold text-slate-900">
+                <h3 className="mt-2 text-xl font-semibold text-slate-900 sm:text-2xl">
                   Sample Work Preview
                 </h3>
               </div>
@@ -337,7 +346,7 @@ export default function Pricing({ serviceKey, serviceLabel }: PricingProps = {})
               </button>
             </div>
 
-            <div className="grid max-h-[70vh] grid-cols-2 gap-4 overflow-auto pr-1 lg:grid-cols-4">
+            <div className="grid min-h-0 flex-1 grid-cols-2 gap-3 overflow-auto pr-1 sm:gap-4 lg:grid-cols-4">
               {previewLoading
                 ? Array.from({ length: maxPreviewItems }).map((_, i) => (
                     <SkeletonPreviewCard key={i} />

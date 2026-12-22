@@ -6,6 +6,7 @@ import { collection, deleteField, doc, onSnapshot, orderBy, query, serverTimesta
 import { Download, Eye, Trash2, X } from "lucide-react";
 import { deleteDocument, firestore, uploadFile } from "@/lib/firebase";
 import { createQuoteText } from "@/lib/quote-text";
+import FileActionButtons from "@/components/(dashboard)/FileActionButtons";
 import { countryOptions } from "@/app/(main)/get-quote/lib/country-options";
 
 type QuoteDocument = Record<string, unknown> & { id: string };
@@ -285,7 +286,6 @@ export default function GetQuoteAdminPage() {
   const [assigningDesigner, setAssigningDesigner] = useState(false);
   const [cancelingAssignment, setCancelingAssignment] = useState(false);
   const [downloadingZip, setDownloadingZip] = useState(false);
-  const [downloadingSubmission, setDownloadingSubmission] = useState(false);
   const [assignmentMessage, setAssignmentMessage] = useState<string | null>(null);
   const [unreadSubmissionIds, setUnreadSubmissionIds] = useState<Set<string>>(new Set());
   const [unreadOrderIds, setUnreadOrderIds] = useState<Set<string>>(new Set());
@@ -366,10 +366,10 @@ export default function GetQuoteAdminPage() {
         status: getStatusLabel(getString(quote, ["status"], "Pending")),
         document: quote,
       })).filter((row) => {
-        const search = (searchParams.get("q") || "").trim().toLowerCase();
+        const search = (searchParams.get("q") || "").trim().toLowerCase().replace(/^#/, "");
         const status = searchParams.get("status") || "all";
         const turnaround = searchParams.get("turnaround") || "all";
-        return (!search || row.id.toLowerCase().includes(search) || row.orderNo.toLowerCase().includes(search) || row.customer.toLowerCase().includes(search)) && (status === "all" || row.status.toLowerCase() === status.toLowerCase()) && (turnaround === "all" || row.type === turnaround);
+        return (!search || row.id.toLowerCase().includes(search) || row.orderNo.toLowerCase().includes(search) || row.customer.toLowerCase().includes(search) || row.email.toLowerCase().includes(search)) && (status === "all" || row.status.toLowerCase() === status.toLowerCase()) && (turnaround === "all" || row.type === turnaround);
       }).sort((first, second) => {
         const statusDifference = getStatusPriority(first.status) - getStatusPriority(second.status);
         if (statusDifference !== 0) return statusDifference;
@@ -406,14 +406,16 @@ export default function GetQuoteAdminPage() {
   }
 
   async function deleteSelectedQuotes() {
-    if (selectedIds.length === 0) return;
-    if (!window.confirm(`Delete ${selectedIds.length} selected quote request${selectedIds.length === 1 ? "" : "s"}?`)) return;
+    // Only delete selected rows that are still shown by the current filter.
+    const idsToDelete = selectedIds.filter((id) => visibleIds.includes(id));
+    if (idsToDelete.length === 0) return;
+    if (!window.confirm(`Delete ${idsToDelete.length} selected quote request${idsToDelete.length === 1 ? "" : "s"}?`)) return;
 
     setDeletingId("selected");
     setError(null);
     try {
-      await Promise.all(selectedIds.map((id) => deleteDocument("quotes", id)));
-      if (activeQuote && selectedIds.includes(activeQuote.id)) setActiveQuote(null);
+      await Promise.all(idsToDelete.map((id) => deleteDocument("quotes", id)));
+      if (activeQuote && idsToDelete.includes(activeQuote.id)) setActiveQuote(null);
       setSelectedIds([]);
     } catch (deleteError) {
       setError(deleteError instanceof Error ? deleteError.message : "Unable to delete quote request.");
@@ -558,29 +560,6 @@ export default function GetQuoteAdminPage() {
     }
   }
 
-  async function downloadDesignerSubmission(url: string, fileName: string) {
-    if (!url || downloadingSubmission) return;
-
-    setDownloadingSubmission(true);
-    setError(null);
-    try {
-      const response = await fetch(url);
-      if (!response.ok) throw new Error("Unable to download the designer submission.");
-      const fileBlob = await response.blob();
-      const objectUrl = URL.createObjectURL(fileBlob);
-      const link = document.createElement("a");
-      link.href = objectUrl;
-      link.download = fileName;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(objectUrl);
-    } catch (downloadError) {
-      setError(downloadError instanceof Error ? downloadError.message : "Unable to download the designer submission.");
-    } finally {
-      setDownloadingSubmission(false);
-    }
-  }
 
   const submissionFiles = getDesignerSubmissionFiles(activeQuote);
   const imageTypes = ["png", "jpg", "jpeg", "gif", "webp"];
@@ -828,26 +807,7 @@ export default function GetQuoteAdminPage() {
                         <div key={`${file.fileName}-${index}`} className="rounded-md border border-slate-200 bg-white p-3">
                           <div className="flex flex-wrap items-center justify-between gap-3">
                             <p className="break-all text-xs font-semibold text-slate-700">{file.fileName}</p>
-                            <div className="flex flex-wrap gap-2">
-                              <a
-                                href={file.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-blue-400 hover:bg-blue-50"
-                              >
-                                <Eye className="h-3.5 w-3.5" />
-                                Open
-                              </a>
-                              <button
-                                type="button"
-                                onClick={() => downloadDesignerSubmission(file.url, file.fileName)}
-                                disabled={downloadingSubmission}
-                                className="inline-flex items-center gap-2 rounded-md bg-green-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-60"
-                              >
-                                <Download className="h-3.5 w-3.5" />
-                                {downloadingSubmission ? "Downloading..." : "Download"}
-                              </button>
-                            </div>
+                            <FileActionButtons url={file.url} fileName={file.fileName} />
                           </div>
 
                           {isImage && (

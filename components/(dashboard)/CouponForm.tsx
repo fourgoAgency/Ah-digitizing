@@ -21,6 +21,8 @@ export type CouponFormState = {
   discountValue: string
   appliesTo: string
   selectedProductIds: string[]   // ← new
+  /** Category slugs for appliesTo "collections". */
+  selectedCategorySlugs: string[]
   startDate: string
   endDate: string
   usageLimit: string
@@ -54,12 +56,62 @@ export const emptyCouponForm: CouponFormState = {
   discountValue:      "",
   appliesTo:          "all-products",
   selectedProductIds: [],
+  selectedCategorySlugs: [],
   startDate:          "",
   endDate:            "",
   usageLimit:         "",
   limitDate:          false,
   limitUsage:         false,
   notes:              "",
+}
+
+// ── Collection (category) Picker ─────────────────────────────────────────────
+type CategoryOption = { id: string; slug?: string; label?: string }
+
+function CategoryPicker({
+  selectedSlugs,
+  onChange,
+}: {
+  selectedSlugs: string[]
+  onChange: (slugs: string[]) => void
+}) {
+  const [categories, setCategories] = useState<CategoryOption[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    getDocuments<CategoryOption>("category")
+      .then((docs) => setCategories(docs))
+      .catch(console.error)
+      .finally(() => setLoading(false))
+  }, [])
+
+  function toggle(slug: string) {
+    onChange(selectedSlugs.includes(slug) ? selectedSlugs.filter((item) => item !== slug) : [...selectedSlugs, slug])
+  }
+
+  return (
+    <div className="max-h-56 overflow-y-auto rounded border border-slate-200 bg-white">
+      {loading ? (
+        <p className="px-4 py-6 text-center text-xs text-slate-400">Loading collections…</p>
+      ) : categories.length === 0 ? (
+        <p className="px-4 py-6 text-center text-xs text-slate-400">No collections found. Add categories first.</p>
+      ) : (
+        categories.map((category) => {
+          const slug = category.slug || category.id
+          const checked = selectedSlugs.includes(slug)
+          return (
+            <label
+              key={slug}
+              className={`flex cursor-pointer items-center gap-3 border-b border-slate-100 px-3 py-2.5 text-xs font-semibold text-slate-800 last:border-0 hover:bg-slate-50 ${checked ? "bg-blue-50/60" : ""}`}
+            >
+              <input type="checkbox" checked={checked} onChange={() => toggle(slug)} className="h-4 w-4 accent-blue-600" />
+              {category.label || slug}
+            </label>
+          )
+        })
+      )}
+    </div>
+  )
 }
 
 // ── Product Picker sub-component ─────────────────────────────────────────────
@@ -339,9 +391,12 @@ export default function CouponForm({
                     value={form.appliesTo}
                     onChange={(e) => {
                       updateForm("appliesTo", e.target.value)
-                      // clear selection when switching away from selected-products
+                      // clear selections that don't belong to the new choice
                       if (e.target.value !== "selected-products") {
                         updateForm("selectedProductIds", [])
+                      }
+                      if (e.target.value !== "collections") {
+                        updateForm("selectedCategorySlugs", [])
                       }
                     }}
                     className="h-10 w-full rounded border border-slate-200 bg-white px-3 text-sm outline-none focus:border-blue-500"
@@ -362,6 +417,19 @@ export default function CouponForm({
                   <ProductPicker
                     selectedIds={form.selectedProductIds}
                     onChange={(ids) => updateForm("selectedProductIds", ids)}
+                  />
+                </div>
+              )}
+
+              {/* Collection picker — only shown when "Collections" is chosen */}
+              {form.appliesTo === "collections" && (
+                <div className="mt-4">
+                  <span className="mb-2 block text-[11px] font-semibold text-slate-500">
+                    Select Collections
+                  </span>
+                  <CategoryPicker
+                    selectedSlugs={form.selectedCategorySlugs}
+                    onChange={(slugs) => updateForm("selectedCategorySlugs", slugs)}
                   />
                 </div>
               )}

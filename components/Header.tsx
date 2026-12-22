@@ -83,7 +83,7 @@ function DesktopMenu({ isSticky, onCartClick, cartCount }: { isSticky: boolean; 
             <span className="cursor-pointer flex">Services<ChevronDown className=" text-lg" /></span>
           {/* Main dropdown */}
           <div className="absolute left-0 top-full mt-3 opacity-0 invisible
-                        group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50">
+                        group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-all duration-200 z-50">
 
             <div className="flex rounded-lg shadow-xl bg-white text-primary ">
 
@@ -136,7 +136,7 @@ function DesktopMenu({ isSticky, onCartClick, cartCount }: { isSticky: boolean; 
         <div className="relative group">
           <span className="cursor-pointer flex">Pricing <ChevronDown className=" text-lg" /></span>
           <div className="absolute left-0 top-full mt-3 opacity-0 invisible
-                        group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50">
+                        group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-all duration-200 z-50">
 
             <div className="flex rounded-lg shadow-xl bg-white text-primary">
 
@@ -167,7 +167,7 @@ function DesktopMenu({ isSticky, onCartClick, cartCount }: { isSticky: boolean; 
             <span className="cursor-pointer flex">About <ChevronDown className="text-lg" /></span>
           </Link>
           <div className="absolute left-0 top-full mt-3 opacity-0 invisible
-                        group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50">
+                        group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-all duration-200 z-50">
 
             <div className="flex rounded-lg shadow-xl bg-white text-primary">
 
@@ -281,7 +281,7 @@ function MobileMenu({ cartCount, onCartClick }: { cartCount: number; onCartClick
               </button>
               {activeAccordion === 'about' && (
                 <div className="px-6 pb-4 space-y-2">
-                  <Link href="/about/write-a-review" onClick={close} className="block py-2 text-sm text-white hover:text-muted">Write a Review</Link>
+                  <Link href="/write-a-review" onClick={close} className="block py-2 text-sm text-white hover:text-muted">Write a Review</Link>
                   <Link href="/contact-us" onClick={close} className="block py-2 text-sm text-white hover:text-muted">Contact</Link>
                   <Link href="/FAQs" onClick={close} className="block py-2 text-sm text-white hover:text-muted">FAQs</Link>
                 </div>

@@ -46,8 +46,35 @@ type AppliedCoupon = {
   discountValue: string | number;
   type: "percentage" | "fixed";
   usage?: string | number;
+  appliesTo?: string;
+  selectedProductIds?: string[];
+  selectedCategorySlugs?: string[];
 } | null;
 type CouponData = Exclude<AppliedCoupon, null>;
+
+type CouponLine = { id: string; slug?: string; category?: string; lineTotal: number };
+
+/** Is this cart line covered by the coupon's "Applies To" setting? */
+function isLineEligible(coupon: CouponData, line: CouponLine) {
+  if (coupon.appliesTo === "selected-products") {
+    const ids = coupon.selectedProductIds ?? [];
+    return ids.includes(line.id) || (!!line.slug && ids.includes(line.slug));
+  }
+  if (coupon.appliesTo === "collections") {
+    return !!line.category && (coupon.selectedCategorySlugs ?? []).includes(line.category);
+  }
+  return true;
+}
+
+/** Discount only counts the eligible lines; a fixed discount never exceeds what those lines cost. */
+function getCouponDiscount(coupon: AppliedCoupon, lines: CouponLine[]) {
+  if (!coupon) return { discount: 0, eligibleSubtotal: 0 };
+  const eligibleSubtotal = lines.filter((line) => isLineEligible(coupon, line)).reduce((sum, line) => sum + line.lineTotal, 0);
+  const value = parseFloat(String(coupon.discountValue)) || 0;
+  const raw = coupon.type === "percentage" ? (eligibleSubtotal * value) / 100 : value;
+  const discount = Math.max(0, Math.min(raw, eligibleSubtotal));
+  return { discount: Math.round(discount * 100) / 100, eligibleSubtotal };
+}
 
 export default function CheckoutPage() {
   const { items, clearCart } = useCartSidebar();
@@ -112,15 +139,23 @@ export default function CheckoutPage() {
     }, 0);
   }, [items, verifiedPrices]);
 
-  const total = useMemo(() => {
-    if (!appliedCoupon) return subtotal;
-    const discountVal = parseFloat(String(appliedCoupon.discountValue)) || 0;
-    if (appliedCoupon.type === "percentage") {
-      return Math.max(0, subtotal - (subtotal * discountVal) / 100);
-    } else {
-      return Math.max(0, subtotal - discountVal);
-    }
-  }, [subtotal, appliedCoupon]);
+  const cartLines = useMemo<CouponLine[]>(
+    () =>
+      items.map((item) => ({
+        id: String(item.product.id),
+        slug: item.product.slug,
+        category: item.product.category,
+        lineTotal: (verifiedPrices[item.product.id] ?? item.product.price) * item.qty,
+      })),
+    [items, verifiedPrices]
+  );
+
+  const { discount: couponDiscount, eligibleSubtotal: couponEligibleSubtotal } = useMemo(
+    () => getCouponDiscount(appliedCoupon, cartLines),
+    [appliedCoupon, cartLines]
+  );
+
+  const total = Math.max(0, subtotal - couponDiscount);
 
   // REUSE: Check coupons with your custom reusable abstraction
   async function handleApplyCoupon() {
@@ -141,10 +176,18 @@ export default function CheckoutPage() {
         return;
       }
 
+      if (getCouponDiscount(couponData, cartLines).eligibleSubtotal <= 0) {
+        setCouponError("This coupon doesn't apply to the items in your cart.");
+        setAppliedCoupon(null);
+        return;
+      }
+
       setAppliedCoupon(couponData);
       setCouponError(null);
     } catch {
       setCouponError("Error checking coupon. Please try again.");
+    } finally {
+      setApplyingCoupon(false);
     }
   }
 
@@ -193,16 +236,16 @@ export default function CheckoutPage() {
       );
 
       const finalSubtotal = finalItems.reduce((sum, item) => sum + item.lineTotal, 0);
-      let finalTotal = finalSubtotal;
-
-      if (appliedCoupon) {
-        const discountVal = parseFloat(String(appliedCoupon.discountValue)) || 0;
-        if (appliedCoupon.type === "percentage") {
-          finalTotal = Math.max(0, finalSubtotal - (finalSubtotal * discountVal) / 100);
-        } else {
-          finalTotal = Math.max(0, finalSubtotal - discountVal);
-        }
-      }
+      const { discount: finalDiscount } = getCouponDiscount(
+        appliedCoupon,
+        finalItems.map((item, index) => ({
+          id: String(item.productId),
+          slug: item.slug,
+          category: items[index]?.product.category,
+          lineTotal: item.lineTotal,
+        }))
+      );
+      const finalTotal = Math.max(0, finalSubtotal - finalDiscount);
 
       const orderNo = await createNextOrderNumber();
       const customerName = `${customerDetails.firstName} ${customerDetails.lastName}`.trim();
@@ -226,7 +269,15 @@ export default function CheckoutPage() {
         orderStatus: "Ready",
         subtotal: finalSubtotal,
         total: finalTotal,
-        couponApplied: appliedCoupon ? { id: appliedCoupon.id, code: appliedCoupon.code, discountValue: appliedCoupon.discountValue } : null,
+        couponApplied: appliedCoupon
+          ? {
+              id: appliedCoupon.id,
+              code: appliedCoupon.code,
+              discountValue: appliedCoupon.discountValue,
+              appliesTo: appliedCoupon.appliesTo || "all-products",
+              discountAmount: finalDiscount,
+            }
+          : null,
         items: finalItems,
         createdAt: getServerTimestamp(),
         updatedAt: getServerTimestamp(),
@@ -512,12 +563,16 @@ export default function CheckoutPage() {
                     </div>
                     {appliedCoupon && (
                       <div className="flex items-center justify-between text-emerald-600">
-                        <span>Discount ({appliedCoupon.code})</span>
                         <span>
-                          -{appliedCoupon.type === "percentage"
-                            ? `${appliedCoupon.discountValue}%`
-                            : formatPrice(parseFloat(String(appliedCoupon.discountValue)) || 0)}
+                          Discount ({appliedCoupon.code}
+                          {appliedCoupon.type === "percentage" ? ` · ${appliedCoupon.discountValue}%` : ""})
+                          {appliedCoupon.appliesTo && appliedCoupon.appliesTo !== "all-products" ? (
+                            <span className="block text-[11px] font-normal text-emerald-700/80">
+                              On eligible items ({formatPrice(couponEligibleSubtotal)})
+                            </span>
+                          ) : null}
                         </span>
+                        <span>-{formatPrice(couponDiscount)}</span>
                       </div>
                     )}
                     <div className="flex items-center justify-between">

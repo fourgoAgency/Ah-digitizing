@@ -3,12 +3,14 @@
 import Image from "next/image"
 import { useEffect, useMemo, useState } from "react"
 import { collection, onSnapshot } from "firebase/firestore"
-import { MoreHorizontal, RefreshCw, Settings } from "lucide-react"
+import { RefreshCw, Settings } from "lucide-react"
 import { firestore, signOutUser } from "@/lib/firebase"
 import { useRouter } from "next/navigation"
+import OrdersOverTimeChart from "@/components/(dashboard)/OrdersOverTimeChart"
+import CustomerLocationsMap, { type LocationPoint } from "@/components/(dashboard)/CustomerLocationsMap"
 
 type DashboardDocument = Record<string, unknown> & { id: string }
-type CollectionKey = "orders" | "quotes" | "users" | "products"
+type CollectionKey = "orders" | "quotes" | "quoteRequests" | "users" | "products"
 type StatusType = "Paid" | "Pending"
 
 type TransactionRow = {
@@ -36,7 +38,7 @@ type StatCardData = {
   bars: string[]
 }
 
-const collectionKeys: CollectionKey[] = ["orders", "quotes", "users", "products"]
+const collectionKeys: CollectionKey[] = ["orders", "quotes", "quoteRequests", "users", "products"]
 const fallbackImage = "/home-page/products picture/1.png"
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -123,6 +125,12 @@ function formatDate(date: Date | null) {
 function isRecent(date: Date | null, days: number, referenceDate: Date) {
   if (!date) return false
   return referenceDate.getTime() - date.getTime() <= days * 24 * 60 * 60 * 1000
+}
+
+/** Shop order counts toward revenue only once payment is marked Paid or Received in the admin orders page. */
+function isPaidOrder(order: DashboardDocument) {
+  const paymentStatus = getString(order, ["paymentStatus", "status"]).toLowerCase()
+  return paymentStatus.includes("paid") || paymentStatus.includes("receiv")
 }
 
 function isPaidDocument(document: DashboardDocument) {
@@ -248,45 +256,22 @@ function buildSparkBars(color: "blue" | "violet" | "amber" | "emerald", value: n
   return palettes[color].map((barColor, index) => `${heights[index]} ${barColor}`)
 }
 
-function getHourlyCounts(documents: DashboardDocument[], dayOffset: number, referenceDate: Date) {
-  const now = referenceDate
-  const target = new Date(now)
-  target.setDate(now.getDate() - dayOffset)
-  const hours = Array.from({ length: 12 }, (_, index) => {
-    const date = new Date(now)
-    date.setHours(now.getHours() - (11 - index), 0, 0, 0)
-    if (dayOffset > 0) date.setDate(date.getDate() - dayOffset)
-    return date
-  })
 
-  return hours.map((hour) => {
-    const nextHour = new Date(hour)
-    nextHour.setHours(hour.getHours() + 1)
 
-    return documents.filter((document) => {
-      const date = getDocumentDate(document)
-      return date ? date >= hour && date < nextHour && date.toDateString() === target.toDateString() : false
-    }).length
-  })
+function getItemCount(order: DashboardDocument) {
+  const items = order.items
+  if (!Array.isArray(items) || items.length === 0) return 1
+  return items.reduce((sum, item) => {
+    const record = asRecord(item)
+    const qty = Number(record?.qty ?? record?.quantity ?? 1)
+    return sum + (Number.isFinite(qty) && qty > 0 ? qty : 1)
+  }, 0)
 }
 
-function getLinePath(values: number[], width = 704, height = 210, left = 44, top = 40) {
-  const max = Math.max(...values, 1)
-  const step = width / Math.max(values.length - 1, 1)
-
-  return values
-    .map((value, index) => {
-      const x = left + index * step
-      const y = top + height - (value / max) * height
-      return `${index === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`
-    })
-    .join(" ")
-}
-
-function getSevenDaySales(orders: DashboardDocument[], referenceDate: Date) {
-  const days = Array.from({ length: 7 }, (_, index) => {
+function getDailySales(orders: DashboardDocument[], referenceDate: Date, dayCount: number) {
+  const days = Array.from({ length: dayCount }, (_, index) => {
     const date = new Date(referenceDate)
-    date.setDate(date.getDate() - (6 - index))
+    date.setDate(date.getDate() - (dayCount - 1 - index))
     date.setHours(0, 0, 0, 0)
     return date
   })
@@ -300,9 +285,13 @@ function getSevenDaySales(orders: DashboardDocument[], referenceDate: Date) {
     })
 
     return {
+      key: day.toISOString(),
       label: String(day.getDate()),
-      revenue: dayOrders.reduce((sum, order) => sum + getLineAmount(order), 0),
-      items: dayOrders.length,
+      title: day.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }),
+      revenue: dayOrders.filter(isPaidOrder).reduce((sum, order) => sum + getLineAmount(order), 0),
+      orders: dayOrders.length,
+      paidOrders: dayOrders.filter(isPaidOrder).length,
+      items: dayOrders.reduce((sum, order) => sum + getItemCount(order), 0),
     }
   })
 }
@@ -342,10 +331,10 @@ function StatCard({ stat }: { stat: StatCardData }) {
 
 export default function Dashboard() {
   const router = useRouter()
-  const [manageOpen, setManageOpen] = useState(false)
   const [collections, setCollections] = useState<Record<CollectionKey, DashboardDocument[]>>({
     orders: [],
     quotes: [],
+    quoteRequests: [],
     users: [],
     products: [],
   })
@@ -382,11 +371,11 @@ export default function Dashboard() {
 
   const dashboardData = useMemo(() => {
     const commerceItems = [...collections.orders, ...collections.quotes]
-    const paidOrders = collections.orders.filter(isPaidDocument)
+    // Revenue counts paid shop orders only.
+    const paidOrders = collections.orders.filter(isPaidOrder)
     const revenue = paidOrders.reduce((sum, order) => sum + getLineAmount(order), 0)
-    const totalOrderValue = collections.orders.reduce((sum, order) => sum + getLineAmount(order), 0)
-    const recentRevenue = collections.orders.filter((order) => isRecent(getDocumentDate(order), 7, syncedAt)).reduce((sum, order) => sum + getLineAmount(order), 0)
-    const previousRevenue = collections.orders
+    const recentRevenue = paidOrders.filter((order) => isRecent(getDocumentDate(order), 7, syncedAt)).reduce((sum, order) => sum + getLineAmount(order), 0)
+    const previousRevenue = paidOrders
       .filter((order) => {
         const date = getDocumentDate(order)
         if (!date) return false
@@ -404,23 +393,12 @@ export default function Dashboard() {
     )
     const newUsers = collections.users.filter((user) => isRecent(getDocumentDate(user), 7, syncedAt)).length
     const existingUsers = Math.max(collections.users.length - newUsers, 0)
-    const todayCounts = getHourlyCounts(commerceItems, 0, syncedAt)
-    const yesterdayCounts = getHourlyCounts(commerceItems, 1, syncedAt)
-    const sales = getSevenDaySales(collections.orders, syncedAt)
-    const totalItemsSold = sales.reduce((sum, day) => sum + day.items, 0)
-    const sevenDayRevenue = sales.reduce((sum, day) => sum + day.revenue, 0)
-    const maxSaleRevenue = Math.max(...sales.map((day) => day.revenue), 1)
-    const chartLabels = Array.from({ length: 12 }, (_, index) => {
-      const date = new Date(syncedAt)
-      date.setHours(date.getHours() - (11 - index), 0, 0, 0)
-      return date.toLocaleTimeString("en-US", { hour: "numeric", hour12: true }).replace(/\b(am|pm)\b/gi, (part) => part.toUpperCase())
-    })
 
     return {
       stats: [
         {
           label: "Total Revenue",
-          value: formatCurrency(revenue || totalOrderValue),
+          value: formatCurrency(revenue),
           change: `${Math.abs(revenueChange).toFixed(2)}%`,
           accent: revenueChange >= 0 ? "text-emerald-500" : "text-rose-500",
           bars: buildSparkBars("blue", revenue),
@@ -456,19 +434,40 @@ export default function Dashboard() {
       ] satisfies StatCardData[],
       transactions: getTransactions(collections.orders, collections.quotes),
       products: getProductRows(collections.products, collections.orders),
-      todayCounts,
-      yesterdayCounts,
-      todayPath: getLinePath(todayCounts),
-      yesterdayPath: getLinePath(yesterdayCounts),
-      chartLabels,
-      todayTotal: todayCounts.reduce((sum, count) => sum + count, 0),
-      yesterdayTotal: yesterdayCounts.reduce((sum, count) => sum + count, 0),
-      sales,
-      maxSaleRevenue,
-      totalItemsSold,
-      sevenDayRevenue,
     }
   }, [collections, syncedAt])
+
+  const [salesRange, setSalesRange] = useState<7 | 30>(30)
+  const salesData = useMemo(() => {
+    const days = getDailySales(collections.orders, syncedAt, salesRange)
+    return {
+      days,
+      revenue: days.reduce((sum, day) => sum + day.revenue, 0),
+      orders: days.reduce((sum, day) => sum + day.orders, 0),
+      items: days.reduce((sum, day) => sum + day.items, 0),
+      paidOrders: days.reduce((sum, day) => sum + day.paidOrders, 0),
+      maxRevenue: Math.max(...days.map((day) => day.revenue), 0),
+      // Label every day for 7 days; every 5th day (counted back from today) for 30.
+      labelEvery: salesRange === 7 ? 1 : 5,
+    }
+  }, [collections.orders, syncedAt, salesRange])
+
+  const orderTimelineDates = useMemo(
+    () => [...collections.orders, ...collections.quotes].map(getDocumentDate),
+    [collections.orders, collections.quotes]
+  )
+
+  const locationPoints = useMemo<LocationPoint[]>(() => {
+    const toPoints = (documents: DashboardDocument[], source: LocationPoint["source"]) =>
+      documents.map((document) => ({
+        id: `${source}:${document.id}`,
+        source,
+        country: getString(document, ["country", "countryCode"]),
+        date: getDocumentDate(document),
+      }))
+
+    return [...toPoints(collections.quotes, "quote"), ...toPoints(collections.quoteRequests, "freeQuote")]
+  }, [collections.quotes, collections.quoteRequests])
 
   return (
     <div className="min-h-full bg-slate-100 px-4 py-5 text-slate-950 sm:px-6 lg:px-8">
@@ -478,19 +477,7 @@ export default function Dashboard() {
             <h1 className="text-2xl font-bold tracking-normal text-slate-950">Dashboard</h1>
             {error ? <p className="mt-1 text-xs font-medium text-rose-500">Firebase: {error}</p> : null}
           </div>
-          <div className="relative">
-            <button type="button" onClick={() => setManageOpen((open) => !open)} className="inline-flex h-9 items-center gap-2 rounded border border-blue-100 bg-white px-3 text-sm font-medium text-blue-600 shadow-sm hover:bg-blue-50">
-              {loading ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Settings className="h-4 w-4" />}
-              {loading ? "Syncing" : "Manage"}
-            </button>
-            {manageOpen ? (
-              <div className="absolute right-0 top-11 z-20 min-w-36 rounded border border-slate-200 bg-white p-1 shadow-lg">
-                <button type="button" onClick={async () => { await signOutUser(); router.push("/login") }} className="w-full rounded px-3 py-2 text-left text-sm font-medium text-slate-700 hover:bg-slate-100">
-                  Logout
-                </button>
-              </div>
-            ) : null}
-          </div>
+          
         </header>
 
         <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
@@ -500,102 +487,66 @@ export default function Dashboard() {
         </section>
 
         <section className="mt-5 grid gap-5 xl:grid-cols-[1fr_280px]">
-          <article className="rounded-md bg-white p-5 shadow-sm ring-1 ring-slate-100">
-            <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <h2 className="text-base font-bold text-slate-950">Orders Over Time</h2>
-                <div className="mt-5 flex gap-10">
-                  <div>
-                    <p className="text-xl font-bold text-slate-950">{dashboardData.todayTotal}</p>
-                    <p className="mt-1 text-xs text-slate-400">Orders today</p>
-                  </div>
-                  <div>
-                    <p className="text-xl font-bold text-slate-950">{dashboardData.yesterdayTotal}</p>
-                    <p className="mt-1 text-xs text-slate-400">Orders yesterday</p>
-                  </div>
-                </div>
+          <OrdersOverTimeChart dates={orderTimelineDates} referenceDate={syncedAt} />
+
+          <aside className="flex flex-col rounded-md bg-white p-5 shadow-sm ring-1 ring-slate-100">
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="text-base font-bold text-slate-950">Last {salesRange} Days Sales</h2>
+              <div className="flex rounded-md bg-slate-100 p-0.5 text-[11px] font-semibold" role="group" aria-label="Sales range">
+                {([7, 30] as const).map((range) => (
+                  <button
+                    key={range}
+                    type="button"
+                    onClick={() => setSalesRange(range)}
+                    aria-pressed={salesRange === range}
+                    className={`rounded px-2 py-1 transition ${salesRange === range ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
+                  >
+                    {range}D
+                  </button>
+                ))}
               </div>
-              <div className="flex items-center gap-5 text-xs text-slate-400">
-                <span>Last 12 Hours</span>
-                <MoreHorizontal className="h-4 w-4" />
+            </div>
+            <div className="mt-6 grid grid-cols-2 gap-4">
+              <div className="col-span-2">
+                <p className="text-2xl font-bold text-slate-950">{formatCurrency(salesData.revenue)}</p>
+                <p className="mt-1 text-xs text-slate-400">
+                  Paid revenue · {formatShortNumber(salesData.paidOrders)} paid order{salesData.paidOrders === 1 ? "" : "s"}
+                </p>
               </div>
-            </div>
-
-            <div className="flex justify-end gap-5 pb-3 text-xs text-slate-400">
-              <span className="inline-flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-slate-200" />
-                Yesterday
-              </span>
-              <span className="inline-flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-blue-500" />
-                Today
-              </span>
-            </div>
-
-            <div className="h-72 overflow-hidden rounded-md">
-              <svg viewBox="0 0 760 300" className="h-full w-full" role="img" aria-label="Orders over time chart">
-                {[40, 80, 120, 160, 200, 240].map((y) => (
-                  <line key={y} x1="42" x2="748" y1={y} y2={y} stroke="#edf2f7" strokeDasharray="4 6" />
-                ))}
-                {[0, 2, 4, 6, 8, 10].map((tick, index) => (
-                  <text key={tick} x="8" y={246 - index * 40} className="fill-slate-300 text-[11px]">
-                    {tick}
-                  </text>
-                ))}
-                <path
-                  d={dashboardData.yesterdayPath}
-                  fill="none"
-                  stroke="#d8e2ef"
-                  strokeWidth="4"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <path
-                  d={dashboardData.todayPath}
-                  fill="none"
-                  stroke="#2563eb"
-                  strokeWidth="4"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <circle cx="44" cy="250" r="0" fill="transparent" />
-                {dashboardData.chartLabels.map((label, index) => (
-                  <text key={`${label}-${index}`} x={72 + index * 58} y="292" textAnchor="middle" className="fill-slate-300 text-[11px]">
-                    {label}
-                  </text>
-                ))}
-              </svg>
-            </div>
-          </article>
-
-          <aside className="rounded-md bg-white p-5 shadow-sm ring-1 ring-slate-100">
-            <h2 className="text-base font-bold text-slate-950">Last 7 Days Sales</h2>
-            <div className="mt-6 space-y-5">
               <div>
-                <p className="text-2xl font-bold text-slate-950">{formatShortNumber(dashboardData.totalItemsSold)}</p>
+                <p className="text-lg font-bold text-slate-950">{formatShortNumber(salesData.orders)}</p>
+                <p className="mt-1 text-xs text-slate-400">Orders</p>
+              </div>
+              <div>
+                <p className="text-lg font-bold text-slate-950">{formatShortNumber(salesData.items)}</p>
                 <p className="mt-1 text-xs text-slate-400">Items Sold</p>
               </div>
-              <div>
-                <p className="text-2xl font-bold text-slate-950">{formatCurrency(dashboardData.sevenDayRevenue)}</p>
-                <p className="mt-1 text-xs text-slate-400">Revenue</p>
-              </div>
             </div>
-            <div className="my-7 h-px bg-slate-100" />
-            <div className="relative flex h-48 items-end justify-between gap-3 px-2">
-              <div className="absolute left-[36%] top-4 rounded bg-slate-900 px-3 py-2 text-xs font-bold text-white shadow-md">
-                {formatCurrency(dashboardData.maxSaleRevenue)}
-              </div>
-              {dashboardData.sales.map((day) => (
-                <div key={day.label} className="flex flex-1 flex-col items-center gap-2">
-                  <span
-                    className="w-full max-w-4 rounded-t bg-emerald-400"
-                    style={{ height: `${Math.max((day.revenue / dashboardData.maxSaleRevenue) * 100, day.revenue > 0 ? 12 : 4)}%` }}
-                  />
-                  <span className="text-[10px] font-medium text-slate-300">{day.label}</span>
+            <div className="my-6 h-px bg-slate-100" />
+            <p className="mb-2 text-[11px] text-slate-400">
+              Best day: <span className="font-semibold text-slate-700">{salesData.maxRevenue > 0 ? formatCurrency(salesData.maxRevenue) : "—"}</span>
+            </p>
+            <div className={`flex h-40 items-end ${salesRange === 7 ? "gap-3 px-2" : "gap-px"}`}>
+              {salesData.days.map((day, index) => (
+                <div key={day.key} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5">
+                  <div className="flex w-full flex-1 items-end justify-center">
+                    <span
+                      title={`${day.title}: ${formatCurrency(day.revenue)} paid · ${day.paidOrders} of ${day.orders} order${day.orders === 1 ? "" : "s"} paid`}
+                      className={`w-full rounded-t ${salesRange === 7 ? "max-w-4" : "max-w-2"} ${day.revenue > 0 ? "bg-emerald-400 hover:bg-emerald-500" : "bg-slate-200"}`}
+                      style={{ height: `${salesData.maxRevenue > 0 ? Math.max((day.revenue / salesData.maxRevenue) * 100, day.revenue > 0 ? 6 : 2) : 2}%` }}
+                    />
+                  </div>
+                  <span className="h-3 text-[10px] font-medium leading-3 text-slate-400">
+                    {(salesData.days.length - 1 - index) % salesData.labelEvery === 0 ? day.label : ""}
+                  </span>
                 </div>
               ))}
             </div>
           </aside>
+        </section>
+
+        <section className="mt-5">
+          <CustomerLocationsMap points={locationPoints} referenceDate={syncedAt} />
         </section>
 
         <section className="mt-5 grid gap-5 xl:grid-cols-2">

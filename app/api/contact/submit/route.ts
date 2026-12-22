@@ -23,25 +23,40 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Server not configured' }, { status: 500 });
     }
 
-    const body = await req.json();
-    const { name, email, phone, subject, message } = body;
+    const body = await req.json().catch(() => null);
+    const text = (value: unknown, max: number) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
+    const name = text(body?.name, 120);
+    const email = text(body?.email, 200).toLowerCase();
+    const phone = text(body?.phone, 40);
+    const subject = text(body?.subject, 200);
+    const message = text(body?.message, 5000);
 
     if (!name || !email || !message) {
       return NextResponse.json({ error: 'Name, email, and message are required.' }, { status: 400 });
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return NextResponse.json({ error: 'Please enter a valid email address.' }, { status: 400 });
+    }
 
     const docRef = await adminFirestore.collection('contactMessages').add({
-      name: name.trim(),
-      email: email.trim().toLowerCase(),
-      phone: phone?.trim() || '',
-      subject: subject?.trim() || '',
-      message: message.trim(),
+      name,
+      email,
+      phone,
+      subject,
+      message,
       submittedAt: new Date().toISOString(),
       read: false,
     });
 
-    // Create notification for admin
-    await createContactNotification(name, email, subject || 'No subject');
+    // The message is saved at this point: notification and email problems must not turn it into an error for the customer.
+    try {
+      await createContactNotification(name, email, subject || 'No subject');
+    } catch (notifyError) {
+      console.error('Contact notification failed:', notifyError);
+    }
+
+    const escapeHtml = (value: string) =>
+      value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] as string);
 
     // Send email notification
     const smtpHost = process.env.SMTP_HOST;
@@ -76,24 +91,28 @@ ${message}
           `,
           html: `
 <h2>New Contact Form Submission</h2>
-<p><strong>Name:</strong> ${name}</p>
-<p><strong>Email:</strong> ${email}</p>
-<p><strong>Phone:</strong> ${phone || 'Not provided'}</p>
-<p><strong>Subject:</strong> ${subject || 'No subject'}</p>
+<p><strong>Name:</strong> ${escapeHtml(name)}</p>
+<p><strong>Email:</strong> ${escapeHtml(email)}</p>
+<p><strong>Phone:</strong> ${escapeHtml(phone || 'Not provided')}</p>
+<p><strong>Subject:</strong> ${escapeHtml(subject || 'No subject')}</p>
 <p><strong>Message:</strong></p>
-<p>${message.replace(/\n/g, '<br>')}</p>
+<p>${escapeHtml(message).replace(/\n/g, '<br>')}</p>
           `,
         });
       };
 
       try {
-        await sendMessage(allowSelfSigned);
-      } catch (mailError: unknown) {
-        const message = mailError instanceof Error ? mailError.message : '';
-        if (!message.toLowerCase().includes('self-signed certificate')) {
-          throw mailError;
+        try {
+          await sendMessage(allowSelfSigned);
+        } catch (mailError: unknown) {
+          const errorText = mailError instanceof Error ? mailError.message : '';
+          if (!errorText.toLowerCase().includes('self-signed certificate')) {
+            throw mailError;
+          }
+          await sendMessage(true);
         }
-        await sendMessage(true);
+      } catch (mailError) {
+        console.error('Contact email notification failed:', mailError);
       }
     }
 

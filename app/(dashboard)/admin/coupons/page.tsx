@@ -10,6 +10,7 @@ import {
   updateDocument,
   deleteDocument,
 } from "@/lib/firebase"
+import Pagination from "@/components/(dashboard)/Pagination"
 import CouponForm, { CouponFormState, emptyCouponForm } from "@/components/(dashboard)/CouponForm"
 
 type CouponStatus = "Active" | "Expired"
@@ -25,6 +26,17 @@ type Coupon = {
   discountValue: string
   appliesTo?: string
   selectedProductIds?: string[]
+  selectedCategorySlugs?: string[]
+  startDate?: string
+  endDate?: string
+  limitDate?: boolean
+  usageLimit?: number | null
+  limitUsage?: boolean
+  notes?: string
+  /** ISO end-of-day of endDate; read by /api/coupons/validate. Null when the coupon has no end date. */
+  expiryDate?: string | null
+  /** ISO start-of-day of startDate; read by /api/coupons/validate. */
+  startsAt?: string | null
 }
 
 // Shape stored in Firestore (no `id` — that comes from the doc ref)
@@ -46,10 +58,36 @@ function formatTypeLabel(type: Coupon["type"]) {
   }
 }
 
+/** Active / Expired is derived from the end date and usage limit, so the tabs stay correct over time. */
+function getCouponStatus(coupon: Coupon): CouponStatus {
+  if (coupon.status === "Expired") return "Expired"
+  if (coupon.expiryDate && Date.now() > new Date(coupon.expiryDate).getTime()) return "Expired"
+  if (coupon.usageLimit && coupon.usage >= coupon.usageLimit) return "Expired"
+  return "Active"
+}
+
+function getValidityFields(form: CouponFormState) {
+  const hasDuration = !form.limitDate && Boolean(form.startDate || form.endDate)
+  const usageLimit = Number.parseInt(form.usageLimit, 10)
+  const hasUsageLimit = !form.limitUsage && Number.isFinite(usageLimit) && usageLimit > 0
+  return {
+    startDate:  hasDuration ? form.startDate : "",
+    endDate:    hasDuration ? form.endDate : "",
+    limitDate:  form.limitDate,
+    startsAt:   hasDuration && form.startDate ? new Date(`${form.startDate}T00:00:00`).toISOString() : null,
+    expiryDate: hasDuration && form.endDate ? new Date(`${form.endDate}T23:59:59`).toISOString() : null,
+    usageLimit: hasUsageLimit ? usageLimit : null,
+    limitUsage: form.limitUsage,
+    notes:      form.notes.trim(),
+  }
+}
+
 function buildDateString(form: CouponFormState): string {
   if (!form.limitDate && form.startDate && form.endDate) {
     return `${form.startDate} - ${form.endDate}`
   }
+  if (!form.limitDate && form.endDate) return `Until ${form.endDate}`
+  if (!form.limitDate && form.startDate) return `From ${form.startDate}`
   return "No duration set"
 }
 
@@ -89,6 +127,15 @@ export default function CouponsPage() {
         discountValue:      d.discountValue      ?? "",
         appliesTo:          d.appliesTo          ?? "all-products",
         selectedProductIds: d.selectedProductIds ?? [],
+        selectedCategorySlugs: d.selectedCategorySlugs ?? [],
+        startDate:          d.startDate          ?? "",
+        endDate:            d.endDate            ?? "",
+        limitDate:          d.limitDate          ?? false,
+        usageLimit:         d.usageLimit         ?? null,
+        limitUsage:         d.limitUsage         ?? false,
+        notes:              d.notes              ?? "",
+        expiryDate:         d.expiryDate         ?? null,
+        startsAt:           d.startsAt           ?? null,
       }))
       // newest first (createdAt desc) — sort client-side since getDocuments uses getDocs without orderBy
       setCoupons(result.reverse())
@@ -110,10 +157,11 @@ export default function CouponsPage() {
         c.code.toLowerCase().includes(q) ||
         c.name.toLowerCase().includes(q) ||
         formatTypeLabel(c.type).toLowerCase().includes(q)
+      const status = getCouponStatus(c)
       const matchesTab =
         activeTab === "All Coupons" ||
-        (activeTab === "Active Coupons"  && c.status === "Active")  ||
-        (activeTab === "Expired Coupons" && c.status === "Expired")
+        (activeTab === "Active Coupons"  && status === "Active")  ||
+        (activeTab === "Expired Coupons" && status === "Expired")
       return matchesSearch && matchesTab
     })
   }, [activeTab, coupons, searchQuery])
@@ -133,7 +181,7 @@ export default function CouponsPage() {
     setFormOpen(true)
   }
 
-  function openEditCoupon(coupon: Coupon & { selectedProductIds?: string[]; appliesTo?: string }) {
+  function openEditCoupon(coupon: Coupon) {
     setForm({
       code:               coupon.code,
       name:               coupon.name,
@@ -141,12 +189,13 @@ export default function CouponsPage() {
       discountValue:      coupon.discountValue,
       appliesTo:          coupon.appliesTo ?? "all-products",
       selectedProductIds: coupon.selectedProductIds ?? [],
-      startDate:          "",
-      endDate:            "",
-      usageLimit:         "",
-      limitDate:          false,
-      limitUsage:         false,
-      notes:              "",
+      selectedCategorySlugs: coupon.selectedCategorySlugs ?? [],
+      startDate:          coupon.startDate ?? "",
+      endDate:            coupon.endDate ?? "",
+      usageLimit:         coupon.usageLimit ? String(coupon.usageLimit) : "",
+      limitDate:          coupon.limitDate ?? false,
+      limitUsage:         coupon.limitUsage ?? false,
+      notes:              coupon.notes ?? "",
     })
     setEditingId(coupon.id)
     setFormError(null)
@@ -176,11 +225,13 @@ export default function CouponsPage() {
 
   // ─── Delete ───────────────────────────────────────────────────────────────
   async function deleteSelected() {
-    if (selectedIds.length === 0) return
-    if (!window.confirm(`Delete ${selectedIds.length} selected coupon${selectedIds.length === 1 ? "" : "s"}?`)) return
+    // Only delete selected coupons that are still shown by the current tab/search.
+    const idsToDelete = selectedIds.filter((id) => filteredCoupons.some((c) => c.id === id))
+    if (idsToDelete.length === 0) return
+    if (!window.confirm(`Delete ${idsToDelete.length} selected coupon${idsToDelete.length === 1 ? "" : "s"}?`)) return
     try {
-      await Promise.all(selectedIds.map((id) => deleteDocument("coupons", id)))
-      setCoupons((cur) => cur.filter((c) => !selectedIds.includes(c.id)))
+      await Promise.all(idsToDelete.map((id) => deleteDocument("coupons", id)))
+      setCoupons((cur) => cur.filter((c) => !idsToDelete.includes(c.id)))
       setSelectedIds([])
     } catch (err) {
       alert(err instanceof Error ? err.message : "Failed to delete coupons.")
@@ -214,6 +265,16 @@ export default function CouponsPage() {
 
     try {
       const date = buildDateString(form)
+      const validity = getValidityFields(form)
+      const appliesTo = form.appliesTo
+      const selectedProductIds = form.appliesTo === "selected-products" ? form.selectedProductIds : []
+      const selectedCategorySlugs = form.appliesTo === "collections" ? form.selectedCategorySlugs : []
+      if (form.appliesTo === "selected-products" && selectedProductIds.length === 0) {
+        throw new Error("Select at least one product, or set Applies To to All Products.")
+      }
+      if (form.appliesTo === "collections" && selectedCategorySlugs.length === 0) {
+        throw new Error("Select at least one collection, or set Applies To to All Products.")
+      }
 
       if (editingId) {
         // ── UPDATE ──────────────────────────────────────────────────────────
@@ -223,15 +284,17 @@ export default function CouponsPage() {
           type:               form.type,
           discountValue:      form.discountValue.trim(),
           date,
-          appliesTo:          form.appliesTo,
-          selectedProductIds: form.appliesTo === "selected-products" ? form.selectedProductIds : [],
+          ...validity,
+          appliesTo,
+          selectedProductIds,
+          selectedCategorySlugs,
           updatedAt:          serverTimestamp(),
         }
         await updateDocument<CouponDoc>("coupons", editingId, patch)
         setCoupons((cur) =>
           cur.map((c) =>
             c.id === editingId
-              ? { ...c, code, name, type: form.type, discountValue: form.discountValue.trim(), date }
+              ? { ...c, code, name, type: form.type, discountValue: form.discountValue.trim(), date, ...validity, appliesTo, selectedProductIds, selectedCategorySlugs }
               : c
           )
         )
@@ -245,13 +308,15 @@ export default function CouponsPage() {
           usage:              0,
           status:             "Active",
           date,
-          appliesTo:          form.appliesTo,
-          selectedProductIds: form.appliesTo === "selected-products" ? form.selectedProductIds : [],
+          ...validity,
+          appliesTo,
+          selectedProductIds,
+          selectedCategorySlugs,
           createdAt:          serverTimestamp(),
           updatedAt:          serverTimestamp(),
         }
         const newId = await createDocument<CouponDoc>("coupons", payload)
-        const newCoupon: Coupon = { id: newId, code, name, type: form.type, discountValue: form.discountValue.trim(), usage: 0, status: "Active", date }
+        const newCoupon: Coupon = { id: newId, code, name, type: form.type, discountValue: form.discountValue.trim(), usage: 0, status: "Active", date, ...validity, appliesTo, selectedProductIds, selectedCategorySlugs }
         setCoupons((cur) => [newCoupon, ...cur])
       }
 
@@ -318,7 +383,7 @@ export default function CouponsPage() {
               <button
                 type="button"
                 onClick={deleteSelected}
-                disabled={selectedIds.length === 0}
+                disabled={!selectedIds.some((id) => filteredCoupons.some((c) => c.id === id))}
                 className="inline-flex h-9 w-9 items-center justify-center rounded border border-slate-200 bg-white text-blue-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-300"
                 aria-label="Delete selected coupons"
               >
@@ -389,16 +454,16 @@ export default function CouponsPage() {
                           </div>
                         </div>
                       </td>
-                      <td className="py-3">{coupon.usage} times</td>
+                      <td className="py-3">{coupon.usage}{coupon.usageLimit ? ` / ${coupon.usageLimit}` : ""} times</td>
                       <td className="py-3">
                         <span
                           className={`rounded px-2 py-1 text-[11px] font-semibold ${
-                            coupon.status === "Active"
+                            getCouponStatus(coupon) === "Active"
                               ? "bg-emerald-50 text-emerald-600"
                               : "bg-slate-100 text-slate-500"
                           }`}
                         >
-                          {coupon.status}
+                          {getCouponStatus(coupon)}
                         </span>
                       </td>
                       <td className="py-3">{coupon.date}</td>
@@ -437,35 +502,7 @@ export default function CouponsPage() {
 
           {/* Pagination */}
           <footer className="mt-5 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setPage((cur) => Math.max(cur - 1, 1))}
-                className="h-8 min-w-8 rounded text-slate-500 hover:bg-slate-100"
-              >
-                &larr;
-              </button>
-              {Array.from({ length: Math.min(pageCount, 6) }, (_, i) => i + 1).map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  onClick={() => setPage(n)}
-                  className={`h-8 min-w-8 rounded ${
-                    n === currentPage ? "bg-blue-50 text-blue-600" : "hover:bg-slate-100"
-                  }`}
-                >
-                  {n}
-                </button>
-              ))}
-              {pageCount > 6 ? <span className="px-2">…</span> : null}
-              <button
-                type="button"
-                onClick={() => setPage((cur) => Math.min(cur + 1, pageCount))}
-                className="h-8 min-w-8 rounded text-slate-500 hover:bg-slate-100"
-              >
-                &rarr;
-              </button>
-            </div>
+            <Pagination currentPage={currentPage} pageCount={pageCount} onPageChange={setPage} />
             <span>{filteredCoupons.length} Results</span>
           </footer>
         </section>

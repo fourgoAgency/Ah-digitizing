@@ -188,6 +188,7 @@ function CountryField<TFieldValues extends FieldValues>({
             const nextQuery = event.target.value;
             setQuery(nextQuery);
             setOpen(true);
+            setHighlightedIndex(0);
 
             if (field.value) {
               const selectedName = selectedCountry?.name ?? "";

@@ -22,6 +22,15 @@ function toTimestamp(dateText: string) {
   const value = new Date(dateText).getTime();
   return Number.isNaN(value) ? 0 : value;
 }
+
+/** Admin saves createdAt (Firestore Timestamp), not `date`; turn it into a date string for sorting and display. */
+function toDateText(value: unknown): string {
+  if (!value) return "";
+  if (typeof value === "string") return value;
+  const record = value as { toDate?: () => Date; seconds?: number };
+  const date = typeof record.toDate === "function" ? record.toDate() : typeof record.seconds === "number" ? new Date(record.seconds * 1000) : null;
+  return date && !Number.isNaN(date.getTime()) ? date.toISOString() : "";
+}
 const headingVariants = {
   hidden: { y: 40, opacity: 0, scale: 1.02 },
   visible: {
@@ -44,13 +53,15 @@ export default function BlogSection() {
     async function fetchBlogPosts() {
       try {
         setIsLoading(true);
-        const fetchedPosts = await getDocuments<BlogPost>("blogs");
+        const fetchedPosts = await getDocuments<BlogPost & { createdAt?: unknown }>("blogs");
         if (!isMounted) return;
         setPosts(
           fetchedPosts
             .map((post) => ({
               ...post,
               id: String(post.id),
+              description: post.description ?? "",
+              date: post.date || toDateText(post.createdAt),
             }))
             .filter((post) => post.isPublished !== false)
         );
@@ -76,7 +87,7 @@ export default function BlogSection() {
 
     const filtered = posts.filter((post) => {
       const matchesCategory =
-        selectedCategory === "All" || post.category === selectedCategory;
+        selectedCategory === "All" || (post.category ?? "").toLowerCase() === selectedCategory.toLowerCase();
       const matchesSearch =
         query.length === 0 ||
         post.title.toLowerCase().includes(query) ||

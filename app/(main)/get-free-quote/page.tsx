@@ -137,7 +137,8 @@ export default function GetQoutePage() {
             colorwayToUseOther: "",
           }
         : name === "orderType" && value === "embroidery"
-          ? { orderType: value }
+          ? // Embroidery free quotes have no turnaround/format fields; drop the hidden vector values.
+            { orderType: value, turnaroundTime: "", outputFormats: [], outputFormatOther: "" }
           : { [name]: type === "checkbox" ? checked : value }),
     }));
     setErrors((prev) => {
