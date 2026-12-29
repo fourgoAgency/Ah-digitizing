@@ -352,7 +352,7 @@ export default function GetQuotePage() {
       const otpResponse = await fetch("/api/quote/send-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: sanitizedData.email.trim().toLowerCase() }),
+        body: JSON.stringify({ email: sanitizedData.email.trim().toLowerCase(), formType: "order" }),
       });
       const otpResult = await otpResponse.json();
       if (!otpResponse.ok) {

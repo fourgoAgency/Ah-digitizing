@@ -76,8 +76,11 @@ function formatSize(quote: QuoteRecord) {
   const widthValue = firstValue(quote, ["width"]);
   const heightValue = firstValue(quote, ["height"]);
   const unit = firstValue(quote, ["unitSelect", "unitType"]) || "inches";
-  const width = textValue(widthValue);
-  const height = textValue(heightValue === 0 || heightValue === "0" ? widthValue : heightValue);
+  // When the customer gave only one dimension, the other scales proportionally.
+  const isMissing = (value: unknown) =>
+    value === undefined || value === null || String(value).trim() === "" || Number(value) === 0;
+  const width = isMissing(widthValue) ? "Proportional" : textValue(widthValue);
+  const height = isMissing(heightValue) ? "Proportional" : textValue(heightValue);
   return `(Width) ${width} * (Height) ${height} ${unit}`;
 }
 
@@ -107,7 +110,9 @@ export function createQuoteText(quote: QuoteRecord) {
   addRow("Fabric Type", ["fabricType"]);
   addRow("Placement Area", ["placementArea"]);
   addRow("Unit", ["unitSelect", "unitType"]);
-  if ((quote.width !== undefined && quote.width !== "") || (quote.height !== undefined && quote.height !== "")) {
+  const hasDimension = (value: unknown) =>
+    value !== undefined && value !== null && String(value).trim() !== "" && Number(value) !== 0;
+  if (hasDimension(quote.width) || hasDimension(quote.height)) {
     rows.push(["Design Size:", formatSize(quote)]);
   }
   addRow("No Of Colors", ["numberOfColors"]);

@@ -223,6 +223,7 @@ function getQuoteInfoEntries(quote: QuoteDocument) {
     "designerSubmissionFiles",
     "designerSubmittedAt",
     "verifiedAt",
+    "adminViewedAt",
   ];
 
   return Object.entries(quote)
@@ -245,7 +246,6 @@ function formatColorsName(value: unknown) {
 }
 
 const ADMIN_SUBMISSION_READ_KEY = "admin-designer-submission-read-items";
-const ADMIN_NEW_ORDER_READ_KEY = "admin-new-order-read-items";
 
 function readStoredSet(key: string) {
   const stored = localStorage.getItem(key);
@@ -313,17 +313,11 @@ export default function GetQuoteAdminPage() {
             .filter((quoteDoc) => getStatusLabel(getString(quoteDoc as QuoteDocument, ["status"], "Pending")) === "Received")
             .map((quoteDoc) => `quotes:${quoteDoc.id}`);
           setUnreadSubmissionIds(new Set(receivedKeys.filter((key) => !readSubmissions.has(key))));
-
-          const orderKeys = docs.map((quoteDoc) => `quotes:${quoteDoc.id}`);
-          const readOrders = readStoredSet(ADMIN_NEW_ORDER_READ_KEY);
-          if (readOrders === null) {
-            // First visit: treat existing orders as already seen so only new ones get flagged.
-            localStorage.setItem(ADMIN_NEW_ORDER_READ_KEY, JSON.stringify(orderKeys));
-            setUnreadOrderIds(new Set());
-          } else {
-            setUnreadOrderIds(new Set(orderKeys.filter((key) => !readOrders.has(key))));
-          }
         }
+        // An order is "new" until an admin opens it (stored on the document so it works on every device).
+        setUnreadOrderIds(new Set(docs
+          .filter((quoteDoc) => !(quoteDoc as QuoteDocument).adminViewedAt && getStatusLabel(getString(quoteDoc as QuoteDocument, ["status"], "Pending")) === "Pending")
+          .map((quoteDoc) => `quotes:${quoteDoc.id}`)));
       },
       (snapshotError) => {
         setError(snapshotError.message);
@@ -649,16 +643,18 @@ export default function GetQuoteAdminPage() {
                       type="button"
                       onClick={() => {
                         setActiveQuote(row.document);
-                        if (isUnreadSubmission && typeof window !== "undefined") {
-                          const removeKey = (current: Set<string>) => {
-                            const next = new Set(current);
-                            next.delete(submissionKey);
-                            return next;
-                          };
-                          setUnreadSubmissionIds(removeKey);
+                        const removeKey = (current: Set<string>) => {
+                          const next = new Set(current);
+                          next.delete(submissionKey);
+                          return next;
+                        };
+                        if (isUnreadOrder) {
                           setUnreadOrderIds(removeKey);
-                          if (row.status === "Received") addToStoredSet(ADMIN_SUBMISSION_READ_KEY, submissionKey);
-                          addToStoredSet(ADMIN_NEW_ORDER_READ_KEY, submissionKey);
+                          updateDoc(doc(firestore, "quotes", row.id), { adminViewedAt: serverTimestamp() }).catch((viewError) => console.error("Failed to mark order as viewed:", viewError));
+                        }
+                        if (unreadSubmissionIds.has(submissionKey) && typeof window !== "undefined") {
+                          setUnreadSubmissionIds(removeKey);
+                          addToStoredSet(ADMIN_SUBMISSION_READ_KEY, submissionKey);
                         }
                       }}
                       className="inline-flex h-8 items-center gap-2 rounded border border-slate-200 bg-white px-3 text-xs font-semibold text-blue-600 hover:bg-blue-50"

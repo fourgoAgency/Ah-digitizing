@@ -35,6 +35,9 @@ export async function POST(req: Request) {
     if (!email) {
       return NextResponse.json({ error: 'Email is required to send OTP.' }, { status: 400 });
     }
+    const subject = body?.formType === 'free-quote'
+      ? 'Your AH Digitizing free quote verification code'
+      : 'Your AH Digitizing order verification code';
 
     const smtpHost = process.env.SMTP_HOST;
     const smtpPort = process.env.SMTP_PORT;
@@ -56,7 +59,7 @@ export async function POST(req: Request) {
       await transport.sendMail({
         from: fromAddress,
         to: email,
-        subject: 'Your AH Digitizing quote verification code',
+        subject,
         text: `Your OTP code is ${otp} It expires in 5 minutes.`,
         html: `<p>Your OTP code is <strong>${otp}</strong></p><p>It expires in 5 minutes.</p>`,
       });

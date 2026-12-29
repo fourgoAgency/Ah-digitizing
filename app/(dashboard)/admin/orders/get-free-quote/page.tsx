@@ -156,7 +156,7 @@ function getQuoteType(quote: QuoteDocument) {
 }
 
 function getQuoteInfoEntries(quote: QuoteDocument) {
-  const excludedKeys = ["id", "fullName", "name", "country", "companyName", "company", "email", "contactNumber", "phone", "files", "status", "turnaroundTime", "whatsappOptIn", "createdAt", "submittedAt", "assignedAt", "assignmentType", "submissionDeadline", "assignedDesignerId", "assignedDesignerName", "assignedDesignerEmail", "assignmentFiles", "designerSubmission", "designerSubmissionUrl", "designerSubmissionPath", "designerSubmissionFiles", "designerSubmittedAt", "verifiedAt"];
+  const excludedKeys = ["id", "fullName", "name", "country", "companyName", "company", "email", "contactNumber", "phone", "files", "status", "turnaroundTime", "whatsappOptIn", "createdAt", "submittedAt", "assignedAt", "assignmentType", "submissionDeadline", "assignedDesignerId", "assignedDesignerName", "assignedDesignerEmail", "assignmentFiles", "designerSubmission", "designerSubmissionUrl", "designerSubmissionPath", "designerSubmissionFiles", "designerSubmittedAt", "verifiedAt", "adminViewedAt"];
   return Object.entries(quote)
     .filter(([key, value]) => !excludedKeys.includes(key) && value !== null && value !== undefined && value !== "")
     .sort(([firstKey], [secondKey]) => {
@@ -213,6 +213,7 @@ export default function GetFreeQuoteAdminPage() {
   const [downloadingZip, setDownloadingZip] = useState(false);
   const [assignmentMessage, setAssignmentMessage] = useState<string | null>(null);
   const [unreadSubmissionIds, setUnreadSubmissionIds] = useState<Set<string>>(new Set());
+  const [unreadRequestIds, setUnreadRequestIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     setSelectedDesignerId("");
@@ -236,6 +237,10 @@ export default function GetFreeQuoteAdminPage() {
           .map((quoteDoc) => `quoteRequests:${quoteDoc.id}`);
         setUnreadSubmissionIds(new Set(receivedKeys.filter((key) => !readSubmissions.has(key))));
       }
+      // A request is "new" until an admin opens it (stored on the document so it works on every device).
+      setUnreadRequestIds(new Set(docs
+        .filter((quoteDoc) => !(quoteDoc as QuoteDocument).adminViewedAt && getStatusLabel(getString(quoteDoc as QuoteDocument, ["status"], "Pending")) === "Pending")
+        .map((quoteDoc) => `quoteRequests:${quoteDoc.id}`)));
     }, (snapshotError) => { setError(snapshotError.message); setLoading(false); });
     return () => unsubscribe();
   }, []);
@@ -445,7 +450,8 @@ export default function GetFreeQuoteAdminPage() {
           <tbody>
             {loading ? <tr><td colSpan={7} className="py-16 text-center text-sm text-slate-400">Loading free quote requests...</td></tr> : rows.length > 0 ? rows.map((row) => {
               const submissionKey = `quoteRequests:${row.id}`;
-              const isUnreadSubmission = unreadSubmissionIds.has(submissionKey);
+              const isUnreadRequest = unreadRequestIds.has(submissionKey);
+              const isUnreadSubmission = isUnreadRequest || unreadSubmissionIds.has(submissionKey);
               return (
               <tr key={row.id} className={`border-b border-slate-100 text-xs transition-colors ${isUnreadSubmission ? "bg-primary/10 ring-1 ring-primary/20 text-slate-900" : "text-slate-700 hover:bg-slate-50/70"}`}>
                 <td className="py-3"><input type="checkbox" checked={selectedIds.includes(row.id)} onChange={() => toggleSelected(row.id)} className="h-4 w-4 rounded border-slate-300 accent-blue-600" /></td>
@@ -455,7 +461,15 @@ export default function GetFreeQuoteAdminPage() {
                 <td className="py-3"><select value={quoteStatuses.find((s) => s.toLowerCase() === row.status.toLowerCase()) ?? "Pending"} onChange={(e) => updateQuoteStatus(row.id, e.target.value)} disabled={updatingId === row.id} className={`h-6 rounded px-2 text-xs font-semibold outline-none ${row.status.toLowerCase().includes("assigned") ? "bg-blue-100 text-blue-700" : row.status.toLowerCase().includes("received") ? "bg-blue-200 text-blue-900" : row.status.toLowerCase().includes("completed") ? "bg-emerald-100 text-emerald-600" : row.status === "Edit" ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-500"}`}>{quoteStatuses.map((s) => <option key={s} value={s}>{s}</option>)}</select></td>
                 <td className="py-3 text-right"><button type="button" onClick={() => {
                   setActiveQuote(row.document);
-                  if (isUnreadSubmission && typeof window !== "undefined") {
+                  if (isUnreadRequest) {
+                    setUnreadRequestIds((current) => {
+                      const next = new Set(current);
+                      next.delete(submissionKey);
+                      return next;
+                    });
+                    updateDoc(doc(firestore, "quoteRequests", row.id), { adminViewedAt: serverTimestamp() }).catch((viewError) => console.error("Failed to mark quote request as viewed:", viewError));
+                  }
+                  if (unreadSubmissionIds.has(submissionKey) && typeof window !== "undefined") {
                     setUnreadSubmissionIds((current) => {
                       const next = new Set(current);
                       next.delete(submissionKey);
